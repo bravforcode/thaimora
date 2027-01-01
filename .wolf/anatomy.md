@@ -1,7 +1,12 @@
 # anatomy.md
 
-> Auto-maintained by OpenWolf. Last scanned: 2026-10-04T08:37:41.773Z
-> Files: 275 tracked | Anatomy hits: 0 | Misses: 0
+> Auto-maintained by OpenWolf. Last scanned: 2027-01-01T09:11:08.121Z
+> Files: 280 tracked | Anatomy hits: 0 | Misses: 0
+
+## ../../../../AppData/Local/Temp/claude/s/201432504859/scratchpad/
+
+- `fix3.py` — edit, new (~2652 tok)
+- `fix4.py` — edit (~1263 tok)
 
 ## ./
 
@@ -55,6 +60,15 @@
 ## .impeccable/surfaces/
 
 - `property-explorer.md` — Thaimora property explorer (~449 tok)
+
+## Live guide launch scope
+
+
+## PhuketLens release preview
+
+
+## Public neighbourhood guide
+
 
 ## docs/
 
@@ -193,6 +207,12 @@
 
 - `page.tsx` — metadata (~53 tok)
 
+## src/app/owner/
+
+
+## src/app/owner/dashboard/
+
+
 ## src/app/privacy/
 
 - `page.tsx` — metadata (~107 tok)
@@ -229,6 +249,12 @@
 
 - `page.tsx` — metadata (~82 tok)
 
+## src/app/th/owner/
+
+
+## src/app/th/owner/dashboard/
+
+
 ## src/app/th/privacy/
 
 - `page.tsx` — metadata (~110 tok)
@@ -246,6 +272,7 @@
 - `admin-map.tsx` — AdminMap — renders map — uses useRef, useState, useEffect (~848 tok)
 - `admin.tsx` — AdminMap — renders chart — uses useState, useEffect (~17440 tok)
 - `broker-admin.tsx` — membersSchema — renders form, table — uses useState, useEffect (~1586 tok)
+- `broker-demo.tsx` — BrokerDemoDesk — renders sample listings and device-local inquiries; preview only — uses useState, useEffect (~1800 tok)
 - `broker.tsx` — destinationSchema — renders form — uses useState, useRef, useCallback, useEffect (~9448 tok)
 - `content-automation.tsx` — ContentAutomation — renders table — uses useState, useEffect (~1407 tok)
 - `content-freshness.tsx` — ContentFreshness (~509 tok)
@@ -277,8 +304,10 @@
 - `preview.ts` — Exports previewFX, demoPlaces, demoPOIs (~398 tok)
 - `property.ts` — API routes: GET (1 endpoints) (~3113 tok)
 - `public-content-client.ts` — A tab-local cache for public editorial content only. Never use for offers or PII. (~2121 tok)
+- `published.ts` — Zod schema and converter for agent-posted demo listings in localStorage; usePublished hook merges them into the home map (~900 tok)
 - `snapshot.ts` — Exports snapshots (~187 tok)
 - `source-health.ts` — Upstream freshness is independent of a successful read of our public API. (~254 tok)
+- `store.ts` — readStore / writeStore: guarded localStorage helpers for demo state (try/catch on every access) (~150 tok)
 - `use-public-content.ts` — Expire events locally at their exclusive end time, including after a tab resumes. (~366 tok)
 
 ## supabase/

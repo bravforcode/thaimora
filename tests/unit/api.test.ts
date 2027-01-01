@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
-import { demoProperties } from "../../src/lib/demo";
+import { demoProperties as fixtures } from "../../src/lib/demo";
 import { defaultFilters, publicSnapshot } from "../../src/lib/property";
+const demoProperties = fixtures.map(p => ({ ...p, id: "2" + p.id.slice(1) }));
 describe("live API contract", () => {
   it("sends measurements only after explicit opt-in using the actual endpoint", async () => {
     const fetchMock = vi
@@ -29,6 +30,13 @@ describe("live API contract", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+  it("does not send fixture IDs to property endpoints", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { getProperty } = await import("../../src/lib/api");
+    await expect(getProperty(fixtures[0].id)).rejects.toThrow("Sample listing");
+    expect(fetch).not.toHaveBeenCalled();
   });
   it("loads every cursor page with supported default filters and committed geography", async () => {
     const fetchMock = vi
@@ -119,6 +127,9 @@ describe("live API contract", () => {
     await expect(
       getProperties(defaultFilters, controller.signal),
     ).rejects.toThrow("Invalid search geometry");
-    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+    const requestSignal = fetchMock.mock.calls[0][1].signal;
+    expect(requestSignal.aborted).toBe(false);
+    controller.abort();
+    expect(requestSignal.aborted).toBe(true);
   });
 });

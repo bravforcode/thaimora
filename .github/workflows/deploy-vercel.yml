@@ -21,6 +21,7 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       NEXT_PUBLIC_DATA_MODE: live
+      NEXT_PUBLIC_LAUNCH_SCOPE: ${{ vars.NEXT_PUBLIC_LAUNCH_SCOPE }}
       NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -37,14 +38,16 @@ jobs:
       TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
       TURNSTILE_HOSTNAMES: ${{ vars.TURNSTILE_HOSTNAMES }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-      INQUIRY_EMAIL_TO: ${{ secrets.INQUIRY_EMAIL_TO }}
       INQUIRY_EMAIL_FROM: ${{ secrets.INQUIRY_EMAIL_FROM }}
-      EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
-      GITHUB_BUDGET_TOKEN: ${{ secrets.GITHUB_BUDGET_TOKEN }}
-      GITHUB_BUDGET_REPOSITORIES: ${{ vars.GITHUB_BUDGET_REPOSITORIES }}
+      INQUIRY_CONSENT_MODE: ${{ vars.INQUIRY_CONSENT_MODE }}
+      CONTACT_DELIVERY_ENABLED: ${{ vars.CONTACT_DELIVERY_ENABLED }}
+      CONTACT_WORKER_SECRET: ${{ secrets.CONTACT_WORKER_SECRET }}
+      LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+      GITHUB_BUDGET_TOKEN: ${{ secrets.ACTIONS_BUDGET_TOKEN }}
+      GITHUB_BUDGET_REPOSITORIES: ${{ vars.ACTIONS_BUDGET_REPOSITORIES }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: 24, cache: npm}
       - run: npm ci
       - name: Check actual shared Actions budget

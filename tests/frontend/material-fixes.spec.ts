@@ -4,6 +4,7 @@ import { propertyToImportRow, exportCSV } from "../../src/lib/import";
 import type { PublicProperty } from "../../src/lib/property";
 const property = {
   ...snapshot[0],
+  zone: "Bang Tao",
   sourceUrl: "https://source.test/listing",
   sourceId: "licensed:1",
   license: "Authorized",
@@ -37,6 +38,55 @@ test.beforeEach(async ({ page }) => {
     else await route.fulfill({ json: { items: [] } });
   });
 });
+test("live home hides withdrawn snapshot listings", async ({page})=>{
+  await page.route("**/mock-api/v1/properties?**", route=>route.fulfill({json:{items:[]}}));
+  await page.goto("/?zone=bang-tao");
+  await expect(page.getByText(/No listings match/)).toBeVisible();
+  await expect(page.locator(".listing-row")).toHaveCount(0);
+});
+
+for(const kind of ["broker","owner"])test("inquiry consent follows "+kind, async ({page})=>{
+  const revision="31000000-0000-4000-8000-000000000001";
+  const label=kind==="broker"?"agent":"owner";
+  await page.route("**/mock-api/v1/properties/*/recipient",route=>route.fulfill({json:{kind,revision}}));
+  await page.route("https://challenges.cloudflare.com/**",route=>route.fulfill({
+    contentType:"application/javascript",
+    body:'window.turnstile={render:(_,o)=>{o.callback("fixture");return "widget"},remove:()=>{}}',
+  }));
+  await page.route("**/mock-api/v1/inquiries",route=>route.fulfill(kind==="owner"
+    ? {status:409,json:{error:{code:"recipient_changed"}}}
+    : {status:202,json:{contactStatus:"queued"}}));
+  await page.goto("/property/"+property.slug+"/");
+  await page.getByRole("button",{name:"Reject optional",exact:true}).click();
+  const trigger=page.getByRole("button",{name:"Contact the "+label});
+  await trigger.click();
+  const form=page.locator("dialog[open]");
+  await expect(form).toContainText("listing’s "+label);
+  await form.getByLabel("Full name").fill("Synthetic visitor");
+  await form.locator("input[type=email]").fill("visitor@example.invalid");
+  await form.getByLabel("Country of residence").fill("Thailand");
+  await form.getByLabel("Your message").fill("Please send more details.");
+  for(const box of await form.getByRole("checkbox").all())await box.check();
+  const pending=page.waitForRequest("**/mock-api/v1/inquiries");
+  await form.getByRole("button",{name:"Send inquiry"}).click();
+  const body=(await pending).postDataJSON();
+  expect(body).toMatchObject({kind,revision,consent:true,consentToShare:true,propertyId:property.id});
+  expect(body).not.toHaveProperty("recipient");
+  await expect(form.getByRole("status")).toContainText(kind==="owner"?"recipient changed":"queued for the agent");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+test("live home never converts a listing with preview rates", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("thaimora-currency", "USD"));
+  await page.goto("/?zone=bang-tao", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Reject optional", exact: true }).click();
+  await expect(page.locator(".preferences-panel select").first()).toHaveValue("USD");
+  await expect(page.locator(".listing-row-price").first()).toContainText("3,500,000");
+  await page.locator(".listing-row").first().click();
+  await expect(page.locator(".detail-price")).toContainText("3,500,000");
+});
+
 for (const corrupt of [null, { unexpected: true }, [{}, null, 5, "invalid"]])
   test(`corrupt favorites ${JSON.stringify(corrupt)} cannot crash discovery`, async ({
     page,
@@ -48,7 +98,7 @@ for (const corrupt of [null, { unexpected: true }, [{}, null, 5, "invalid"]])
         localStorage.setItem("thaimora-favorites", JSON.stringify(value)),
       corrupt,
     );
-    await page.goto("/");
+    await page.goto("/explore/");
     await page
       .getByRole("button", { name: "Reject optional", exact: true })
       .click();
@@ -118,7 +168,7 @@ test("autocomplete distinguishes loading, empty, error and retry and discards st
       },
     });
   });
-  await page.goto("/");
+  await page.goto("/explore/");
   await page
     .getByRole("button", { name: "Reject optional", exact: true })
     .click();
@@ -142,72 +192,31 @@ test("autocomplete distinguishes loading, empty, error and retry and discards st
   await slowDone;
   await expect(page.getByRole("option", { name: "Old place" })).toHaveCount(0);
 });
-test("consumed inquiry token is refreshed for retry while the idempotency key and form stay unchanged", async ({
-  page,
-}) => {
-  await page.route(
-    "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
-    (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        body: "window.turnstile={render:function(el,o){window.widgetOptions=o;setTimeout(function(){o.callback('token-one')},0);return 'mock-widget'},reset:function(){window.widgetOptions.callback('token-two')},remove:function(){}}",
-      }),
-  );
-  const submissions: { key: string; body: Record<string, unknown> }[] = [];
-  await page.route("**/mock-api/v1/inquiries", async (route) => {
-    submissions.push({
-      key: route.request().headers()["idempotency-key"],
-      body: route.request().postDataJSON(),
-    });
-    await route.fulfill(
-      submissions.length === 1
-        ? {
-            status: 422,
-            json: { error: { message: "Security token was consumed" } },
-          }
-        : {
-            json: {
-              id: "40000000-0000-4000-8000-000000000001",
-              emailStatus: "sent",
-            },
-          },
-    );
-  });
+test("no inquiry is collected until a recipient is verified", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", r => { if (r.url().endsWith("/inquiries")) requests.push(r.method()); });
   await page.goto("/property/contract-fixture-1/");
-  await page
-    .getByRole("button", { name: "Reject optional", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Inquire about this home" }).click();
-  await page.getByLabel("Full name").fill("Retry Test");
-  await page.getByLabel("Email", { exact: true }).fill("retry@example.test");
-  await page.getByLabel("Country of residence").fill("UK");
-  await page.locator('input[name="consent"]').check();
-  await page.locator('input[name="consentToShare"]').check();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        Boolean(
-          (window as unknown as { widgetOptions?: unknown }).widgetOptions,
-        ),
-      ),
-    )
-    .toBe(true);
-  await page.getByRole("button", { name: "Send inquiry", exact: true }).click();
-  await expect(
-    page.locator(".inquiry-dialog").getByRole("alert"),
-  ).toContainText("Security token was consumed");
-  await expect(page.getByLabel("Full name")).toHaveValue("Retry Test");
-  await page.getByRole("button", { name: "Send inquiry", exact: true }).click();
-  await expect(
-    page.locator(".inquiry-dialog").getByRole("status"),
-  ).toContainText("sent");
-  expect(submissions).toHaveLength(2);
-  expect(submissions[0].key).toBe(submissions[1].key);
-  expect(submissions.map((v) => v.body.turnstileToken)).toEqual([
-    "token-one",
-    "token-two",
-  ]);
-  expect(submissions[0].body.message).toBe(submissions[1].body.message);
+  await expect(page.getByText("Inquiries are closed until we verify the recipient.")).toBeVisible();
+  await expect(page.locator("main form")).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+test("live HTML and serialized props omit withdrawn property content in both languages", async ({request})=>{
+  for(const prefix of ["","/th"])for(const route of ["/","/explore/","/property/contract-fixture-1/"]){
+    const response=await request.get(prefix+route);
+    expect(response.ok()).toBe(true);
+    const html=await response.text();
+    expect(html.includes("Contract snapshot fixture") || html.includes("ข้อมูลทดสอบสัญญา") ||
+      html.includes("Synthetic snapshot used") || html.includes("RealEstateListing")).toBe(false);
+  }
+});
+test("withdrawn property hides the snapshot and makes no nearby request", async ({page}) => {
+  const nearby: string[] = [];
+  page.on("request", r => { if (r.url().includes("/nearby")) nearby.push(r.method()); });
+  await page.route("**/mock-api/v1/properties/" + property.id, route => route.fulfill({status:404,json:{}}));
+  await page.goto("/property/contract-fixture-1/");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Listing unavailable");
+  await expect(page.locator(".detail-price")).toHaveCount(0);
+  expect(nearby).toEqual([]);
 });
 test("partial imports submit valid rows despite local errors and map server errors to original rows", async ({
   page,
@@ -296,7 +305,7 @@ test("nearby detail and guide display actual distances and source freshness meta
   await page.goto("/guide/");
   await expect(page.locator(".guide-places")).toContainText("ODbL 1.0");
   await expect(page.locator(".guide-places")).toContainText("Source updated");
-  await page.goto("/");
+  await page.goto("/explore/");
   await page.locator(".property-card .source-details summary").click();
   await expect(page.locator(".property-card")).toContainText("licensed:1");
   await expect(page.locator(".property-card")).toContainText("Fetched");

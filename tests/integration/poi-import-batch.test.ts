@@ -1,5 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {importPois} from '../../scripts/import-pois';
+import {importPois,importReviewedPois} from '../../scripts/import-pois';
+import {createHash} from 'node:crypto';
 
 const fetchedAt='2026-10-03T14:00:00.000Z';
 const record=(id:number)=>({
@@ -73,6 +74,18 @@ describe('licensed POI import writes',()=>{
   const fetch=database([]);
   await expect(importPois({records:[record(1)],fetchedAt})).rejects.toThrow('osm_license_review_required');
   expect(fetch).not.toHaveBeenCalled();
+ });
+ it('ignores global legacy approval and input self-approval, binding review to the exact file',async()=>{
+  vi.stubEnv('POI_LICENSE_CONFIRMED','true');
+  vi.stubEnv('POI_APPROVED_SHA256','');
+  const fetch=database([]), file=Buffer.from(JSON.stringify({licenseVerified:true,records:[record(1)],fetchedAt}));
+  await expect(importPois(JSON.parse(file.toString()))).rejects.toThrow('osm_license_review_required');
+  await expect(importReviewedPois(file)).rejects.toThrow('osm_license_review_required');
+  vi.stubEnv('POI_APPROVED_SHA256',createHash('sha256').update(file).digest('hex'));
+  await expect(importReviewedPois(Buffer.concat([file,Buffer.from(' ')]))).rejects.toThrow('osm_license_review_required');
+  expect(fetch).not.toHaveBeenCalled();
+  await importReviewedPois(file);
+  expect(fetch).toHaveBeenCalled();
  });
  it('records a failed raw batch and does not start public upserts after the failure',async()=>{
   const requests:Request[]=[];database(requests,2);

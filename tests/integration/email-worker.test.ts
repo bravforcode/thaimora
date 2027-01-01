@@ -40,6 +40,7 @@ vi.mock("../../supabase/functions/_shared/runtime.ts", async () => {
     }),
   };
 });
+import * as relay from "../../supabase/functions/_shared/contact-relay";
 import "../../supabase/functions/deliver-email/index";
 
 beforeEach(() => {
@@ -62,7 +63,13 @@ test("an unauthorized caller cannot claim inquiry tasks", async () => {
   expect(state.claims).not.toHaveBeenCalled();
 });
 
+test("an authorized worker cannot claim unverified recipient deliveries", async () => {
+  await expect(run()).rejects.toThrow("recipient_verification_required");
+  expect(state.claims).not.toHaveBeenCalled();
+});
+
 test("a five-task batch accepts six-second provider responses concurrently", async () => {
+  vi.spyOn(relay, "requireVerifiedRecipient").mockImplementation(() => {});
   state.tasks = Array.from({ length: 5 }, (_, index) => ({ id: `task-${index}`, inquiry_id: `inquiry-${index}`, attempts: 1 }));
   let active = 0, peak = 0;
   const fetch = vi.fn((_url: unknown, init: RequestInit) => new Promise<Response>((resolve, reject) => {
@@ -82,6 +89,7 @@ test("a five-task batch accepts six-second provider responses concurrently", asy
 
 test("provider timeout retains delayed work and retry uses the same inquiry idempotency key", async () => {
   state.tasks = [{ id: "task-1", inquiry_id: "inquiry-1", attempts: 2 }];
+  vi.spyOn(relay, "requireVerifiedRecipient").mockImplementation(() => {});
   const keys: string[] = [];
   vi.stubGlobal("fetch", vi.fn((_url: unknown, init: RequestInit) => {
     keys.push(new Headers(init.headers).get("Idempotency-Key")!);

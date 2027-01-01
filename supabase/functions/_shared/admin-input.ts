@@ -6,6 +6,9 @@ export function reportRange(url:URL):{from:string;to:string}{
  if(from>to||Date.parse(to)-Date.parse(from)>365*86400000)throw new ApiError(422,'invalid_report_range');
  return {from,to};
 }
+export function capRows<T>(rows:T[],limit:number):{rows:T[];truncated:boolean}{
+ return {rows:rows.slice(0,limit),truncated:rows.length>limit};
+}
 export function homeSettings(value:any,eligibleIds:string[]):any{
  if(!value||typeof value!=='object')return {heading:null,featuredHotelIds:[]};
  const heading=value.heading??value.headline;
@@ -15,6 +18,17 @@ export function homeSettings(value:any,eligibleIds:string[]):any{
 }
 export function licensedContent(row:any):boolean{
  return row.demo===false&&row.rights_status==='approved'&&typeof row.source==='string'&&!!row.source.trim()&&typeof row.license==='string'&&!!row.license.trim()&&typeof row.source_url==='string'&&/^https:\/\/\S+$/.test(row.source_url);
+}
+const contentFields:Record<string,string[]>={
+ zones:['id','slug','name','description','location','geometry','image'],
+ pois:['id','name','description','category','location','zone_id','image','website','source','source_url','license','rights_status','rights_evidence','published','demo'],
+ events:['id','name','description','starts_at','ends_at','all_day','location','zone_id','image','source','source_url','license','rights_status','rights_evidence','published','demo'],
+ settings:['id','value'],
+};
+export function contentWriteFields(kind:string,raw:any,id?:string):any{
+ const fields=Object.fromEntries(Object.entries(raw).filter(([k])=>contentFields[kind].includes(k)));
+ if(id)delete fields.id;
+ return fields;
 }
 export async function auditMutation(db:any,actor:string,table:string,id:string,operation:string,fields:string[]):Promise<void>{
  const result=await db.rpc('record_admin_audit',{p_actor:actor,p_table:text(table,1,80),p_id:text(id,1,200),p_operation:operation,p_fields:fields});

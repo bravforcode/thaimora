@@ -12,8 +12,8 @@ const base = {
   NEXT_PUBLIC_DATA_MODE:'live', NEXT_PUBLIC_APP_MODE:'live',
   NEXT_PUBLIC_TURNSTILE_SITE_KEY:'real-site-key', TURNSTILE_SECRET_KEY:'private-turnstile-key',
   TURNSTILE_HOSTNAMES:site + '.com', RESEND_API_KEY:'private-email-key',
-  INQUIRY_EMAIL_TO:'recipient@' + site + '.com', INQUIRY_EMAIL_FROM:'site@' + site + '.com',
-  EMAIL_WORKER_SECRET:'private-worker-secret',
+  INQUIRY_EMAIL_FROM:'site@' + site + '.com', CONTACT_WORKER_SECRET:'b'.repeat(64),
+  INQUIRY_CONSENT_MODE:'assignment-v2', CONTACT_DELIVERY_ENABLED:'true',
   API_BASE_URL:'https://project.supabase.co/functions/v1/api',
   BOOKING_API_KEY:'private-booking-key', BOOKING_CREDENTIAL_AFFILIATE_ID:'123',
   BOOKING_SEARCH_ENDPOINT:'https://demandapi.booking.com/3.1/accommodations/availability',
@@ -24,6 +24,15 @@ const base = {
 };
 test('matching live origins and server settings pass configuration only, without claiming external verification', () => {
   assert.deepEqual(configurationErrors(base), []);
+});
+test('require an assignment-bound worker and at least one usable delivery channel', () => {
+  const lineOnly = {...base, RESEND_API_KEY:'', INQUIRY_EMAIL_FROM:'', LINE_CHANNEL_ACCESS_TOKEN:'fixture'};
+  assert.deepEqual(configurationErrors(lineOnly), []);
+  for (const overrides of [{INQUIRY_CONSENT_MODE:'legacy'}, {CONTACT_DELIVERY_ENABLED:'false'},
+    {CONTACT_WORKER_SECRET:'short'}, {INQUIRY_EMAIL_FROM:'', INQUIRY_EMAIL_TO:'legacy@example.invalid'},
+    {RESEND_API_KEY:'', LINE_CHANNEL_ACCESS_TOKEN:' '}]) {
+    assert(configurationErrors({...base, ...overrides}).includes('assignment_delivery_unavailable'));
+  }
 });
 test('missing mode/credentials fail with field names, never secret values', () => {
   const errors = configurationErrors({});

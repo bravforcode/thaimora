@@ -149,13 +149,13 @@ export function importRows(rows:string[][]):{rows:any[],errors:any[]} {
   });return {rows:valid,errors};
 }
 export async function sha256(input:string):Promise<string>{return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(input)))].map(v=>v.toString(16).padStart(2,"0")).join("");}
-export function launchErrors(e:any,site:"thaimora"|"taotide"):string[]{
+export function launchErrors(e:any,site:"thaimora"|"taotide",scope:"guide"|"full"="full"):string[]{
   const issues:string[]=hostingErrors(e);
   for(const key of ["domainVerified","legalApproved","integrationVerified","uatApproved","rightsApproved","backupRestoreVerified","freeTierConfirmed"])if(e[key]!==true)issues.push(key);
   if(e.fixtureCount!==0)issues.push("fixtures");
   if(!Number.isInteger(e.publicFileCount)||e.publicFileCount<0||e.publicFileCount>20000)issues.push(e.hostingProvider==='cloudflare'?'cloudflare_file_limit':'internal_public_file_cap');
   if(e.backupDailyBytes>30*1024*1024||!Number.isFinite(e.backupDailyBytes))issues.push("backup_budget");
-  if(site==="thaimora"&&e.approvedPropertyCount<500)issues.push("500_properties");
+  if(site==="thaimora"&&scope==="full"&&e.approvedPropertyCount<500)issues.push("500_properties");
   if(site==="taotide"){if(e.approvedPoiCount<20)issues.push("20_pois");if(e.providerEntitlementsVerified!==true)issues.push("provider_entitlements");if(e.approvedHotelCount<1)issues.push("hotel_catalog");}
   return issues;
 }
