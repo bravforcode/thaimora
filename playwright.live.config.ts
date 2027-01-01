@@ -15,7 +15,7 @@ export default defineConfig({
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "contract-test-site-key",
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3102/mock-storage",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "mock-public-anon-key",
-      THAIMORA_SNAPSHOT_PATH: path.resolve("tests/fixtures/live-snapshot.json"),
+      THAIMORA_SNAPSHOT_PATH: path.resolve("tests/fixtures/mock-public-catalog.json"),
     },
   },
   projects: [

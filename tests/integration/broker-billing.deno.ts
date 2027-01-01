@@ -1,7 +1,7 @@
 import {ApiError} from '../../supabase/functions/_shared/domain.ts';
 import {canonicalSubscription,monthlyPrice,signedBody,type ObjectValue,type StripeCall} from '../../supabase/functions/_shared/broker-billing.ts';
 import {processBillingEvent} from '../../supabase/functions/_shared/broker-webhook.ts';
-import {brokerDraft,brokerUser,type BrokerDb} from '../../supabase/functions/_shared/broker-api.ts';
+import {brokerRoute,brokerDraft,brokerUser,type BrokerDb} from '../../supabase/functions/_shared/broker-api.ts';
 function equal(actual:unknown,expected:unknown){if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error('Mismatch: '+JSON.stringify(actual)+' expected '+JSON.stringify(expected));}
 async function rejects(run:()=>unknown|Promise<unknown>,code:string){try{await run();}catch(error){if(error instanceof ApiError&&error.code===code)return;throw error;}throw new Error('Expected '+code);}
 const price={id:'price_Monthly',active:true,livemode:false,type:'recurring',unit_amount:2500,currency:'usd',recurring:{interval:'month',interval_count:1}};
@@ -86,4 +86,12 @@ Deno.test('authenticated broker identity requires validated bearer and verified 
  const db={auth:{getUser:()=>Promise.resolve({data:{user:{id:'00000000-0000-0000-0000-000000000001',email:'fixture@example.invalid'}},error:null})}} as unknown as BrokerDb;
  await rejects(()=>brokerUser(new Request('https://api.example.org'),db),'unauthorized');
  await rejects(()=>brokerUser(new Request('https://api.example.org',{headers:{Authorization:'Bearer fixture'}}),db),'verified_email_required');
+});
+
+Deno.test('closed membership rejects verified callers before registration or checkout', async () => {
+ const db = {auth:{getUser:async()=>({data:{user:{id:'00000000-0000-4000-8000-000000000001',email:'fixture@example.invalid',email_confirmed_at:'2026-01-01'}},error:null})}} as unknown as BrokerDb;
+ for (const action of ['register','checkout']) {
+  const req = new Request('https://api.example.org',{method:'POST',headers:{Authorization:'Bearer fixture'}});
+  await rejects(()=>brokerRoute(req,['broker',action],db),'registration_closed');
+ }
 });

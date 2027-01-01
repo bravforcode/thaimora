@@ -20,7 +20,7 @@ export function normalizePoi(feature:any,url:string,rights=false):any{
 }
 export function licensedOsmRecords(input:any,licenseConfirmed=false):any[]{
  const rows=Array.isArray(input)?input:input?.items??input?.records;
- if(!Array.isArray(rows)||(!licenseConfirmed&&input?.licenseVerified!==true))throw new ApiError(422,"osm_license_review_required");
+ if(!Array.isArray(rows)||!licenseConfirmed)throw new ApiError(422,"osm_license_review_required");
  const deduped=new Map<string,any>();
  for(const item of rows){
   coordinate(item.location);

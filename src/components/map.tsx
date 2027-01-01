@@ -4,7 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import {
   type GeoJSONSource,
   type Map as LibreMap,
-  type StyleSpecification,
+  type MapOptions,
 } from "maplibre-gl";
 import {
   Polygon,
@@ -66,7 +66,7 @@ export function PropertyMap({
     if (!container.current || map.current) return;
     maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
     const key = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
-    const style: StyleSpecification = {
+    const style: MapOptions["style"] = {
       version: 8,
       sources: {
         base: {
@@ -138,7 +138,7 @@ export function PropertyMap({
         node.textContent = v.cluster ? String(v.point_count) : String(v.label);
         node.setAttribute(
           "aria-label",
-          v.cluster ? `Show ${v.point_count} properties` : String(v.title),
+          v.cluster ? `Show ${v.point_count} properties` : `${v.label} · ${v.title}`,
         );
         node.setAttribute("aria-pressed", String(current.selectedId === v.id));
         node.onclick = () => {

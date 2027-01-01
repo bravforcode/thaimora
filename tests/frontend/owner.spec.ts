@@ -50,13 +50,11 @@ test("owner exports inquiries as a dated CSV",async({page})=>{
   expect(exportUrl).toContain("kind=leads");
 });
 
-test("owner membership quotes the shared monthly price in English and Thai",async({page})=>{
+test("disabled billing hides enrollment even with a legacy registration flag",async({page})=>{
   await mockOwner(page,false);
-  await page.goto("/owner/");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content","noindex, nofollow");
-  await expect(page.getByRole("heading",{name:"List your property. Reach buyers directly."})).toBeVisible();
-  await expect(page.getByText("$25.00 / month").first()).toBeVisible();
-  await page.goto("/th/owner/");
-  await expect(page.getByRole("heading",{name:"ลงประกาศทรัพย์ ติดต่อผู้สนใจโดยตรง"})).toBeVisible();
-  await expect(page.getByText("$25.00 / เดือน").first()).toBeVisible();
+  for(const prefix of ["","/th"]){
+    await page.goto(prefix+"/owner/");
+    await expect(page.getByRole("heading",{name:prefix?"ยังไม่เปิดรับสมาชิก":"Membership is closed"})).toBeVisible();
+    await expect(page.locator("main input")).toHaveCount(0);
+  }
 });

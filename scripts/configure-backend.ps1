@@ -8,8 +8,8 @@ param(
 )
 $ErrorActionPreference='Stop'
 $projectPath=[System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\','/')
-$expected=[System.IO.Path]::GetFullPath("C:/Users/menum/Projects/$Site").TrimEnd('\','/')
-if($projectPath -ne $expected){throw 'Project root does not match the selected site'}
+$expected=[System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\','/')
+if($Site -ne 'thaimora' -or $projectPath -ne $expected){throw 'Project root does not match this Thaimora checkout'}
 $uri=[uri]$SiteUrl
 if($uri.Scheme -ne 'https' -or $uri.Port -ne 443 -or $uri.UserInfo -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment -or $uri.Host -in @('localhost','127.0.0.1','::1','[::1]','example.com') -or $uri.Host -match '\.(test|invalid|example|example\.com)$'){throw 'Verified canonical HTTPS site origin required'}
 $origin=$uri.GetLeftPart([System.UriPartial]::Authority)
@@ -74,7 +74,6 @@ Set-EnvValue 'HOSTING_PROVIDER' 'vercel'
 Set-EnvValue 'VERCEL_ORG_ID' $VercelOrgId
 Set-EnvValue 'VERCEL_PROJECT_ID' $VercelProjectId
 Set-EnvValue 'AUTOMATION_ENABLED' 'false'
-Set-EnvValue 'POI_LICENSE_CONFIRMED' 'true'
 Set-EnvValue 'CONTENT_BBOX' $(if($Site -eq 'thaimora'){'98.2,7.7,98.5,8.2'}else{'99.818,10.055,99.87,10.129'})
 $salt=Read-EnvValue 'RATE_LIMIT_SALT'
 if(-not $salt){$salt=New-PrivateRandom;Set-EnvValue 'RATE_LIMIT_SALT' $salt}
@@ -83,9 +82,11 @@ $contentWorker=Read-EnvValue 'CONTENT_SYNC_SECRET'
 if(-not $contentWorker){$contentWorker=New-PrivateRandom;Set-EnvValue 'CONTENT_SYNC_SECRET' $contentWorker}
 $secretLines+=('CONTENT_SYNC_SECRET='+$contentWorker)
 if($Site -eq 'thaimora'){
-  $worker=Read-EnvValue 'EMAIL_WORKER_SECRET'
-  if(-not $worker){$worker=New-PrivateRandom;Set-EnvValue 'EMAIL_WORKER_SECRET' $worker}
-  $secretLines+=('EMAIL_WORKER_SECRET='+$worker)
+  # Bootstrap the signing key only. Activation and channel credentials require a separate reviewed release.
+  $worker=Read-EnvValue 'CONTACT_WORKER_SECRET'
+  if(-not $worker){$worker=New-PrivateRandom;Set-EnvValue 'CONTACT_WORKER_SECRET' $worker}
+  if($worker -cnotmatch '^[a-f0-9]{64}$'){throw 'Invalid contact worker key'}
+  $secretLines+=('CONTACT_WORKER_SECRET='+$worker)
 }
 if($secretLines.Count -ne $(if($Site -eq 'thaimora'){4}else{3}) -or $secretLines[0] -ne ('ALLOWED_ORIGINS='+$origin) -or $secretLines[1] -notmatch '^RATE_LIMIT_SALT=[a-f0-9]{64}$' -or $secretLines[2] -notmatch '^CONTENT_SYNC_SECRET=[a-f0-9]{64}$'){
   throw 'Edge secret file validation failed before upload'
@@ -98,4 +99,4 @@ if($LASTEXITCODE -ne 0){throw 'Supabase secret upload failed; private env preser
 $linkPath=Join-Path $projectPath '.vercel'
 New-Item -ItemType Directory -Path $linkPath -Force | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $linkPath 'project.json'),(@{projectId=$VercelProjectId;orgId=$VercelOrgId;projectName=$Site}|ConvertTo-Json -Compress)+"`n",$utf8)
-[pscustomobject]@{site=$Site;projectRef=$ProjectRef;siteOrigin=$origin;publicKeyType='publishable';envSaved=$true;edgeSecretsUploaded=$true;deploymentPerformed=$false}|ConvertTo-Json -Compress
+[pscustomobject]@{site=$Site;projectRef=$ProjectRef;siteOrigin=$origin;publicKeyType='publishable';envSaved=$true;edgeSecretsUploaded=$true;deliveryConfigurationVerified=$false;deploymentPerformed=$false}|ConvertTo-Json -Compress

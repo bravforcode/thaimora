@@ -1,4 +1,10 @@
 const privateFields=new Set(['property_private_locations','privateLocation','ownership_evidence','ownershipEvidence','exact_publication_consent','consent_evidence','rights_evidence','service_role_key','resend_api_key']);
+export function serverSecrets(env: Record<string, string | undefined>): string[] {
+ return ['SUPABASE_SERVICE_ROLE_KEY','RESEND_API_KEY','TURNSTILE_SECRET_KEY','EMAIL_WORKER_SECRET',
+  'CONTACT_WORKER_SECRET','LINE_CHANNEL_ACCESS_TOKEN','LINE_CHANNEL_SECRET','RATE_LIMIT_SALT',
+  'GEOAPIFY_API_KEY','VERCEL_TOKEN','CLOUDFLARE_API_TOKEN','GITHUB_BUDGET_TOKEN']
+  .map(key => env[key] ?? '').filter(Boolean);
+}
 export function privateData(value:unknown):boolean{
  if(!value||typeof value!=='object')return false;
  return Object.entries(value).some(([key,item])=>privateFields.has(key)||privateData(item));

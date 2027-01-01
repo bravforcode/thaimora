@@ -34,6 +34,6 @@ docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -d site_test < t
 docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -d site_test < tests/integration/storage-bootstrap.sql
 for migration in supabase/migrations/*.sql; do docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -d site_test < "$migration"; done
 docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -d site_test < tests/integration/database.sql
-for test in pagination review storage trigger-acl managed-grants; do
+for test in pagination review storage trigger-acl managed-grants broker-contact broker-owner contact-preferences-upsert broker-reports; do
  if [[ -f "tests/integration/$test.sql" ]]; then docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -d site_test < "tests/integration/$test.sql"; fi
 done

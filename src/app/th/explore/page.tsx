@@ -4,7 +4,7 @@ import { snapshots } from "@/lib/snapshot";
 export const metadata = {
   title: "ค้นหาที่ที่ใช่ในประเทศไทย",
   description: "ค้นหาบ้านและอสังหาริมทรัพย์ในภูเก็ตจากแผนที่",
-  alternates: { canonical: "/th/explore/", languages: { en: "/explore/", th: "/th/explore/" } },
+  alternates: process.env.NEXT_PUBLIC_DATA_MODE !== "live" ? undefined : { canonical: "/th/explore/", languages: { en: "/explore/", th: "/th/explore/" } },
 };
 export default function Page() {
   return (
@@ -15,7 +15,7 @@ export default function Page() {
         </main>
       }
     >
-      <Explorer initialProperties={snapshots()} />
+      <Explorer initialProperties={process.env.NEXT_PUBLIC_DATA_MODE === "live" ? [] : snapshots()} />
     </Suspense>
   );
 }

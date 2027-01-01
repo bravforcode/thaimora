@@ -1,7 +1,6 @@
 "use client";
 import { Heart, Bed, Bathtub, Ruler, Plus, Check } from "@phosphor-icons/react";
 import { type PublicProperty, priceLabel } from "@/lib/property";
-import { previewFX } from "@/lib/preview";
 import { useSettings } from "./context";
 import { liveMode } from "@/lib/api";
 import { SourceNotes } from "./source-notes";
@@ -11,14 +10,14 @@ export function PropertyCard({
   onSelect,
   onCompare,
   compared,
-  rates = previewFX.rates,
+  rates,
 }: {
   property: PublicProperty;
   selected?: boolean;
   onSelect: () => void;
   onCompare: () => void;
   compared: boolean;
-  rates?: Record<string, number>;
+  rates: Record<string, number>;
 }) {
   const { locale, tr, favorites, toggleFavorite, currency, unit } =
     useSettings();
@@ -30,10 +29,10 @@ export function PropertyCard({
       <button
         className="card-image"
         onClick={onSelect}
-        aria-label={`${tr("View", "ดู")} ${p.title[locale]}`}
+        aria-label={`${tr("View", "ดู")} ${p.title[locale]}${liveMode ? "" : " · " + tr("Illustrative image", "ภาพประกอบ")}`}
       >
         <img
-          src={p.images[0]?.url || "/images/phuket-coast.jpg"}
+          src={p.images[0]?.url}
           alt={p.images[0]?.alt[locale] || p.title[locale]}
           loading="lazy"
         />
@@ -57,6 +56,7 @@ export function PropertyCard({
         />
       </button>
       <div className="card-content">
+        {!liveMode && <strong>{tr("Sample listing", "ประกาศตัวอย่าง")}</strong>}
         <div className="card-price">
           {priceLabel(p, locale, currency, rates)}
           {p.transaction === "rent" && (
@@ -78,17 +78,17 @@ export function PropertyCard({
           {p.zone}, {p.province}
         </p>
         <div className="property-facts">
-          <span>
+          {p.type !== "land" && <><span>
             <Bed size={16} />
             {p.beds} {tr("beds", "นอน")}
           </span>
           <span>
             <Bathtub size={16} />
             {p.baths}
-          </span>
+          </span></>}
           <span>
             <Ruler size={16} />
-            {Math.round(p.areaM2 * (unit === "sqft" ? 10.7639 : 1))}{" "}
+            {Math.round((p.landAreaM2 && p.type === "land" ? p.landAreaM2 : p.areaM2) * (unit === "sqft" ? 10.7639 : 1))}{" "}
             {unit === "sqm" ? "m²" : "ft²"}
           </span>
         </div>

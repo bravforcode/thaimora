@@ -31,6 +31,17 @@ select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 do $$begin if(select count(*)from property_private_locations)<>1 then raise exception 'Admin private access failed';end if;end $$;
 reset role;
 set local role service_role;
+do $$begin
+ begin
+  perform submit_inquiry('11111111-1111-1111-1111-111111111111','Test','test@example.test','TH','Test inquiry message','legacy-key','legacy-payload');
+  raise exception 'Service role bypassed assignment consent';
+ exception when insufficient_privilege then null;
+ end;
+ if exists(select from inquiries) or exists(select from email_outbox) then raise exception 'Legacy submission persisted'; end if;
+end $$;
+reset role;
+-- Preserve historical outbox regression coverage under the isolated test owner only.
+-- Service-role v2 permissions and consent-bound idempotency are covered by broker-contact.sql.
 select submit_inquiry('11111111-1111-1111-1111-111111111111','Test','test@example.test','TH','Test inquiry message','idempotency-test','same-payload');
 select submit_inquiry('11111111-1111-1111-1111-111111111111','Test','test@example.test','TH','Test inquiry message','idempotency-test','same-payload');
 do $$begin

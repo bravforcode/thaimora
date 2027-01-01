@@ -200,9 +200,7 @@ export function Admin({
               JSON.stringify(initialProperties),
           ),
         );
-        setInquiries(
-          JSON.parse(localStorage.getItem("thaimora-inquiries") || "[]"),
-        );
+        setInquiries([]);
       } catch {
         setRows(initialProperties);
       }
@@ -703,8 +701,8 @@ export function Admin({
       {!liveMode && (
         <p className="notice">
           {tr(
-            "Preview management on this browser only. Listings and inquiries persist locally; no server is connected.",
-            "จัดการตัวอย่างในเบราว์เซอร์นี้เท่านั้น รายการและคำถามเก็บในอุปกรณ์ ไม่ได้เชื่อมต่อเซิร์ฟเวอร์",
+            "Use sample data only. Never enter personal information. Edits stay in this browser.",
+            "ใช้ข้อมูลจำลองเท่านั้น ห้ามกรอกข้อมูลส่วนบุคคล การแก้ไขจะบันทึกในเบราว์เซอร์นี้",
           )}
         </p>
       )}
@@ -716,8 +714,8 @@ export function Admin({
         </div>
         <div>
           <ChartBar size={25} />
-          <span>{tr("Available", "พร้อมใช้งาน")}</span>
-          <strong>{rows.filter((r) => r.status === "available").length}</strong>
+          <span>{liveMode ? tr("Available", "พร้อมใช้งาน") : tr("Rental samples", "ตัวอย่างให้เช่า")}</span>
+          <strong>{rows.filter((r) => liveMode ? r.status === "available" : r.transaction === "rent").length}</strong>
         </div>
         <div>
           <ChatCircle size={25} />
@@ -823,8 +821,7 @@ export function Admin({
       >
         {[
           ["properties", "Listings", "รายการ"],
-          ["inquiries", "Inquiries", "คำถาม"],
-          ["imports", "Import & export", "นำเข้าและส่งออก"],
+          ...(liveMode ? [["inquiries", "Inquiries", "คำถาม"], ["imports", "Import & export", "นำเข้าและส่งออก"]] : []),
           ...(liveMode ? [["content-updates", "Content updates", "อัปเดตเนื้อหา"]] : []),
           ...(liveMode ? [["brokers", "Brokers & contacts", "นายหน้าและผู้รับคำถาม"]] : []),
         ].map(([id, en, th]) => (
@@ -910,7 +907,7 @@ export function Admin({
                       </td>
                       <td>{p.priceTHB.toLocaleString()}</td>
                       <td>
-                        <span className="status-pill">{p.status}</span>
+                        <span className="status-pill">{liveMode ? p.status : tr("Sample listing", "ประกาศตัวอย่าง")}</span>
                       </td>
                       <td>
                         {p.expiresAt
@@ -1011,7 +1008,7 @@ export function Admin({
           )}
         </>
       )}
-      {tab === "imports" && (
+      {liveMode && tab === "imports" && (
         <section className="import-panel">
           <h2>
             {tr(
@@ -1254,7 +1251,7 @@ export function Admin({
                     ],
                     ["status", ["available", "sold", "rented"]],
                   ] as const
-                ).map(([key, values]) => (
+                ).filter(([key]) => liveMode || key !== "status").map(([key, values]) => (
                   <label key={key}>
                     {key}
                     <select
@@ -1369,6 +1366,7 @@ export function Admin({
                   "แกลเลอรี · จัดลำดับภาพด้วยปุ่ม",
                 )}
               </h3>
+              {liveMode && <>
               <fieldset className="protected-settings">
                 <label>
                   {tr("Listing source URL", "URL แหล่งที่มารายการ")}
@@ -1743,6 +1741,7 @@ export function Admin({
                   "ภาพที่อัปโหลดจะถอดรหัสและสร้าง JPEG ใหม่เพื่อลบข้อมูลต้นฉบับรวมถึง EXIF อัปโหลดเฉพาะภาพที่ได้รับอนุญาต",
                 )}
               </p>
+              </>}
               {error && (
                 <p role="alert" className="notice error">
                   {error}

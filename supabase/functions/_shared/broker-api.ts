@@ -91,8 +91,8 @@ export async function publicBrokerConfiguration(db:BrokerDb):Promise<ObjectValue
  const c=await configuration(db),enabled=billingConfigured(c);
  const price=enabled?monthlyPrice(await stripeClient(env('STRIPE_SECRET_KEY'))('/prices/'+objectId(c.stripe_price_id,'price')),String(c.stripe_price_id),c.stripe_live_mode===true):{amountMinor:2500,currency:'USD',interval:'month'};
  return {billingEnabled:enabled,monthlyPrice:price,approvalRequired:c.approval_required===true,termsVersion:c.terms_version,
- registrationEnabled:typeof c.terms_version==='string'&&c.terms_version.length>0,
- contactDeliveryEnabled:env('CONTACT_DELIVERY_ENABLED')==='true',lineLinkEnabled:env('LINE_LINK_ENABLED')==='true',
+ registrationEnabled:false,registrationOpen:{owner:false,broker:false},
+ contactDeliveryEnabled:false,lineLinkEnabled:env('LINE_LINK_ENABLED')==='true',
  lineFriendUrl:env('LINE_OA_FRIEND_URL')||null};
 }
 function stripeReturn():string {const u=new URL(env('BROKER_APP_URL'));if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw new ApiError(503,'broker_origin_not_configured');return u.origin+'/broker/dashboard/';}
@@ -103,11 +103,7 @@ export async function brokerRoute(req:Request,parts:string[],db:BrokerDb):Promis
  if(req.method==='GET'&&action==='config')return json(await publicBrokerConfiguration(db));
  const user=await brokerUser(req,db);
  if(req.method==='GET'&&action==='me')return json(await brokerRpc(db,'broker_context',{p_actor:user.id}));
- if(req.method==='POST'&&action==='register'){
-  const raw=record(await body(req));if(raw.termsAccepted!==true)throw new ApiError(422,'broker_terms_required');const accountKind=raw.accountKind===undefined?'broker':raw.accountKind;if(typeof accountKind!=='string'||!['broker','owner'].includes(accountKind))throw new ApiError(422,'invalid_account_kind');
-  await brokerRpc(db,'contact_ensure_account',{p_actor:user.id,p_email:user.email});
-  return json(await brokerRpc(db,'broker_register',{p_actor:user.id,p_name:text(raw.displayName,2,100),p_company:optionalText(raw.company,200),p_phone:optionalText(raw.phone,40),p_terms:text(raw.termsVersion,1,200),p_kind:accountKind}),201);
- }
+ if(req.method==='POST'&&(action==='register'||action==='checkout'))throw new ApiError(403,'registration_closed');
  if(req.method==='POST'&&(action==='checkout'||action==='portal')){
   const c=await configuration(db);if(!billingConfigured(c))throw new ApiError(503,'billing_not_configured');
   const stripe=stripeClient(env('STRIPE_SECRET_KEY')),returnUrl=stripeReturn(),binding=await brokerRpc(db,'broker_payment_binding',{p_actor:user.id});

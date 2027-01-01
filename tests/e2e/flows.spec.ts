@@ -36,23 +36,11 @@ test("search, filtering, saved properties and comparison share the same data", a
   await page.getByRole("link", { name: /Saved/ }).click();
   await expect(page.locator(".property-card")).toHaveCount(1);
 });
-test("property deep link and preview inquiry are honest and persist locally", async ({
-  page,
-}) => {
+test("property deep link does not collect visitor information", async ({ page }) => {
   await page.goto("/property/villa-mai-khao-1/");
-  await page.getByRole("button", { name: "Inquire about this home" }).click();
-  await page.getByLabel("Full name").fill("Jane Preview");
-  await page.getByLabel("Email", { exact: true }).fill("jane@example.com");
-  await page.getByLabel("Country of residence").fill("United Kingdom");
-  await page.locator('input[name="consent"]').check();
-  await page
-    .getByRole("button", { name: "Save preview inquiry", exact: true })
-    .click();
-  await expect(page.getByRole("status")).toContainText("No email was sent");
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await page.goto("/admin/");
-  await page.getByRole("button", { name: "Inquiries", exact: true }).click();
-  await expect(page.getByText("Jane Preview", { exact: true })).toBeVisible();
+  await expect(page.getByText("Inquiries are disabled for sample listings.")).toBeVisible();
+  await expect(page.locator("main input")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("thaimora-inquiries"))).toBeNull();
 });
 test("staff preview CRUD validates bilingual fields and persists", async ({
   page,

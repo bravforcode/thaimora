@@ -1,7 +1,29 @@
 import {ApiError,sha256,text} from './domain.ts';
 import {body,env,json} from './runtime.ts';
+import {configuredInquiryChannels} from './inquiry-config.ts';
 import {brokerRpc,brokerUser,type BrokerDb} from './broker-api.ts';
 import {constantEqual,record,type ObjectValue} from './broker-billing.ts';
+
+// The legacy team mailbox has no assignment-bound consent.
+export function requireVerifiedRecipient(): void {
+ throw new ApiError(503,'recipient_verification_required');
+}
+
+export function inquiryChannels(read=env):string[] {
+ return configuredInquiryChannels(read);
+}
+
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export async function inquiryArguments(raw:ObjectValue,key:string|null) {
+ if(raw.website||raw.honeypot)throw new ApiError(422,'spam_rejected');
+ if(raw.consent!==true||raw.consentToShare!==true)throw new ApiError(422,'inquiry_contact_consent_required');
+ const name=text(raw.name,2,100),email=text(raw.email,3,254),country=text(raw.country,2,80),message=text(raw.message,10,3000);
+ const property=text(raw.propertyId,36,36),revision=text(raw.revision,36,36),kind=raw.kind;
+ if(!uuid.test(property)||property.startsWith('10000000-0000-4000-8000-')||!uuid.test(revision)||
+    (kind!=='owner'&&kind!=='broker')||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(422,'invalid_inquiry');
+ const fields={p_name:name,p_email:email,p_country:country,p_message:message,p_property:property,p_revision:revision,p_kind:kind,p_consent:true,p_share:true};
+ return {...fields,p_key:await sha256(text(key,8,128)),p_payload:await sha256(JSON.stringify(fields))};
+}
 
 export async function lineSignature(raw:string,signature:string|null,secret:string):Promise<boolean> {
  if(!secret||!signature||raw.length>262144)return false;
@@ -50,13 +72,14 @@ export function contactMessage(payload:ObjectValue):string {
 export async function runContactDelivery(deps:RelayDeps):Promise<{sent:number;failed:number;canceled:number}> {
  const channels=[...(deps.emailKey&&deps.emailFrom?['email']:[]),...(deps.lineToken?['line']:[])];
  if(channels.length===0)throw new ApiError(503,'contact_provider_not_configured');
- const claimed=await deps.rpc('contact_claim_batch',{p_limit:5,p_channels:channels});if(!Array.isArray(claimed)||claimed.length>5)throw new ApiError(503,'contact_database_unavailable');
+ const claimed=await deps.rpc('contact_claim_batch_v2',{p_limit:5,p_channels:channels});if(!Array.isArray(claimed)||claimed.length>5)throw new ApiError(503,'contact_database_unavailable');
  let sent=0,failed=0,canceled=0;
  await Promise.all(claimed.map(async value=>{
   const task=record(value),id=text(task.id,36,36),token=text(task.lease_token,36,36);
   try{
-   const value=await deps.rpc('contact_delivery_payload',{p_id:id,p_token:token});if(!value){canceled++;return;}
+   const value=await deps.rpc('contact_delivery_payload_v2',{p_id:id,p_token:token});if(!value){canceled++;return;}
    const payload=record(value),message=contactMessage(payload);let accepted=false;
+   if(typeof payload.revision!=='string'||!uuid.test(payload.revision))throw new ApiError(503,'recipient_verification_required');
    if(payload.channel==='email'){
     if(!deps.emailKey||!deps.emailFrom)throw new ApiError(503,'contact_provider_not_configured');
     const recipient=text(payload.recipient,3,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))throw new ApiError(422,'invalid_contact_recipient');

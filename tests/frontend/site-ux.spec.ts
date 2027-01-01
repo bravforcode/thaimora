@@ -246,7 +246,7 @@ test.describe("UI/UX System Verification", () => {
     }
   });
 
-  test("property detail page renders specs, nearby places, and accessible inquiry modal", async ({ page }) => {
+  test("property detail renders without an unverified inquiry form", async ({ page }) => {
     await setupPageMocks(page);
     await page.goto("/property/contract-fixture-1/");
 
@@ -254,21 +254,8 @@ test.describe("UI/UX System Verification", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.locator(".property-detail")).toBeVisible();
 
-    // Inquiry button & modal
-    const inquireBtn = page.getByRole("button", { name: /inquire|ติดต่อ/i }).first();
-    await expect(inquireBtn).toBeVisible();
-    await inquireBtn.click();
-
-    const dialog = page.locator("dialog[open], [role=dialog]");
-    await expect(dialog).toBeVisible();
-
-    // Form inputs accessible and labeled
-    await expect(dialog.getByRole("textbox", { name: /name|ชื่อ/i })).toBeVisible();
-    await expect(dialog.getByRole("textbox", { name: /email|อีเมล/i })).toBeVisible();
-
-    // Escape closes modal
-    await page.keyboard.press("Escape");
-    await expect(dialog).not.toBeVisible();
+    await expect(page.getByText("Inquiries are closed until we verify the recipient.")).toBeVisible();
+    await expect(page.locator("main form")).toHaveCount(0);
   });
 
   test("guide directory renders categories, cards, and pagination", async ({ page }) => {
@@ -290,12 +277,8 @@ test.describe("UI/UX System Verification", () => {
     // 1. Unauthenticated Owner Page
     await setupPageMocks(page, false);
     await page.goto("/owner/");
-    await expect(page.getByRole("heading", { name: "List your property. Reach buyers directly." })).toBeVisible();
-    await expect(page.getByText("$25.00 / month").first()).toBeVisible();
-    await expect(page.getByText("Payments are not open yet", { exact: false })).toBeVisible();
-
-    // Tabs toggle
-    await page.getByRole("button", { name: "I already have an account" }).click();
+    await expect(page.getByRole("heading", {name: "Membership is closed"})).toBeVisible();
+    await page.getByRole("link", { name: "Existing account" }).click();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 
     // 2. Authenticated Owner Dashboard with ReportPanel

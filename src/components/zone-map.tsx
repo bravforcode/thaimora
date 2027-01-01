@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import {
   type Map as LibreMap,
-  type StyleSpecification,
+  type MapOptions,
 } from "maplibre-gl";
 import type { HomeListing } from "@/lib/listings";
 import { phuketCenter, zoneById, zoneLabel, zones } from "@/lib/zones";
@@ -14,6 +14,7 @@ type Props = {
   counts: Record<string, number>;
   activeZone: string | null;
   selectedId: string | null;
+  onGroup: () => void;
   onZone: (id: string) => void;
   onListing: (id: string) => void;
 };
@@ -69,22 +70,23 @@ export function ZoneMap({
   selectedId,
   onZone,
   onListing,
+  onGroup,
 }: Props) {
   const { locale, tr } = useSettings();
   const container = useRef<HTMLDivElement>(null),
     map = useRef<LibreMap | null>(null),
     geo = useRef<Geo | null>(null),
     markers = useRef<maplibregl.Marker[]>([]),
-    latest = useRef({ onZone, onListing });
+    latest = useRef({ onZone, onListing, onGroup });
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
-  latest.current = { onZone, onListing };
+  latest.current = { onZone, onListing, onGroup };
 
   useEffect(() => {
     if (!container.current || map.current) return;
     maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
     const key = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
-    const style: StyleSpecification = {
+    const style: MapOptions["style"] = {
       version: 8,
       sources: {
         base: {
@@ -131,10 +133,15 @@ export function ZoneMap({
       new maplibregl.AttributionControl({ compact: true }),
       "bottom-left",
     );
+    const fallback = () => setError(tr("Map unavailable. Choose from the list.", "แผนที่ไม่พร้อมใช้งาน เลือกจากรายการได้"));
+    const timeout = window.setTimeout(fallback, 10000);
+    m.on("error", fallback);
     m.on("load", async () => {
       try {
         const res = await fetch("/data/phuket-zones.geojson");
+        if (!res.ok) throw new Error("Zone request failed");
         geo.current = (await res.json()) as Geo;
+        if (map.current !== m) return;
         m.addSource("zones", { type: "geojson", data: geo.current as never });
         m.addLayer({
           id: "zone-fill",
@@ -176,6 +183,8 @@ export function ZoneMap({
             if (typeof id === "string") latest.current.onZone(id);
           });
         }
+        window.clearTimeout(timeout);
+        setError("");
         setReady(true);
       } catch {
         setError(
@@ -187,6 +196,7 @@ export function ZoneMap({
       }
     });
     return () => {
+      window.clearTimeout(timeout);
       markers.current.forEach((x) => x.remove());
       markers.current = [];
       m.remove();
@@ -237,15 +247,11 @@ export function ZoneMap({
         const el = document.createElement("button");
         el.type = "button";
         el.className = "zone-count";
-        el.setAttribute(
-          "aria-label",
-          `${zoneLabel(z, locale)} · ${n} ${locale === "th" ? "รายการ" : "listings"}`,
-        );
         const name = document.createElement("b");
         name.textContent = zoneLabel(z, locale);
         const badge = document.createElement("span");
         badge.textContent = `${n} ${locale === "th" ? "รายการ" : "listings"}`;
-        el.append(name, badge);
+        el.append(name, " ", badge);
         el.onclick = () => latest.current.onZone(z.id);
         add(el, z.center[0], z.center[1]);
       }
@@ -263,11 +269,57 @@ export function ZoneMap({
         add(el, l.location.lng, l.location.lat);
       }
     }
+    const pins = markers.current.slice(1).map(marker => ({
+      marker,
+      el: marker.getElement() as HTMLButtonElement,
+      content: marker.getElement().innerHTML,
+      label: marker.getElement().getAttribute("aria-label"),
+      click: marker.getElement().onclick,
+    }));
+    function groupPins() {
+      if (!m) return;
+      const groups: { x: number; y: number; width: number; el: HTMLButtonElement; count: number }[] = [];
+      for (const { marker, el, content, label, click } of pins) {
+        el.hidden = false;
+        el.classList.remove("group");
+        el.innerHTML = content;
+        el.onclick = click;
+        if (label) el.setAttribute("aria-label", label);
+        else el.removeAttribute("aria-label");
+        const { x, y } = m.project(marker.getLngLat());
+        const width = Math.max(el.offsetWidth, activeZone ? 44 : 108);
+        const group = groups.find(g => Math.abs(x-g.x) < (g.width+width)/2 + 4 && Math.abs(y-g.y) < (activeZone ? 48 : 64));
+        if (!group) {
+          groups.push({x, y, width, el, count: 1});
+          continue;
+        }
+        el.hidden = true;
+        group.count++;
+        const unit = activeZone ? (locale === "th" ? "รายการ" : "listings") : (locale === "th" ? "พื้นที่" : "areas");
+        const title = group.count + " " + unit;
+        group.el.textContent = activeZone ? String(group.count) : title;
+        group.el.classList.add("group");
+        group.el.setAttribute("aria-label", title);
+        group.el.onclick = () => latest.current.onGroup();
+      }
+    }
+    groupPins();
+    m.on("moveend", groupPins);
+    m.on("resize", groupPins);
+    return () => {
+      m.off("moveend", groupPins);
+      m.off("resize", groupPins);
+    };
   }, [ready, activeZone, listings, selectedId, counts, locale]);
 
   return (
     <div className="zone-map">
       <div ref={container} className="zone-map-canvas" />
+      {!ready && !error && (
+        <p className="zone-map-error" role="status">
+          {tr("Loading map… You can choose an area from the list.", "กำลังโหลดแผนที่ เลือกพื้นที่จากรายการได้")}
+        </p>
+      )}
       {error && (
         <p className="zone-map-error" role="status">
           {error}

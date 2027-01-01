@@ -3,8 +3,8 @@ export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,
   workers: 1,
-  use: { baseURL: "http://127.0.0.1:3101", trace: "retain-on-failure" },
-  webServer: {
+  use: { channel: process.env.PLAYWRIGHT_CHANNEL, baseURL: process.env.PREVIEW_URL || "http://127.0.0.1:3101", trace: "retain-on-failure" },
+  webServer: process.env.PREVIEW_URL ? undefined : {
     command: "npm run dev -- --hostname 127.0.0.1 --port 3101",
     url: "http://127.0.0.1:3101",
     reuseExistingServer: !process.env.CI,

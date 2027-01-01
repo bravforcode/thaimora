@@ -20,7 +20,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:backend
-      - run: npx deno check --config supabase/functions/deno.json supabase/functions/api/index.ts supabase/functions/deliver-email/index.ts
+      - run: npm run test:unit
+      - run: npm run test:deployment
+      - run: npx deno check --config supabase/functions/deno.json supabase/functions/api/index.ts supabase/functions/deliver-email/index.ts supabase/functions/deliver-contact/index.ts
       - name: Restore Postgres test image cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

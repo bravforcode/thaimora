@@ -115,7 +115,7 @@ export function Explorer({
   const [hydrated, setHydrated] = useState(false),
     [comparisonLoaded, setComparisonLoaded] = useState(false);
   const [filters, setFilters] = useState<Filters>(defaultFilters),
-    [all, setAll] = useState<PublicProperty[]>(initialProperties),
+    [all, setAll] = useState<PublicProperty[]>(liveMode ? [] : initialProperties),
     [selectedId, setSelectedId] = useState<string | null>(
       liveMode ? null : (initialProperties[0]?.id ?? null),
     ),
@@ -166,21 +166,30 @@ export function Explorer({
         );
     } catch {}
     setComparisonLoaded(true);
+    const q = new URLSearchParams(location.search);
+    setMobileView(q.get("view") === "list" ? "list" : "map");
+    const id = q.get("id");
+    if (id && (liveMode ? /^[0-9a-f-]{36}$/i.test(id) : initialProperties.some(p => p.id === id))) {
+      setSelectedId(id);
+      setMobileDetail(true);
+    }
+    if (liveMode) return;
     try {
       const local = localStorage.getItem("thaimora-properties");
       if (local) setAll(JSON.parse(local));
     } catch {}
-  }, []);
+  }, [initialProperties]);
   useEffect(() => {
     if (comparisonLoaded)
       localStorage.setItem("thaimora-compare", JSON.stringify(compare));
   }, [compare, comparisonLoaded]);
   useEffect(() => {
     if (!hydrated) return;
-    const params = filtersToParams(
-      filters,
-      new URLSearchParams(location.search),
-    );
+    const params = filtersToParams(filters);
+    if (performance && !liveMode) params.set("perf", "2000");
+    if (mobileView === "list") params.set("view", "list");
+    if (mobileDetail && selectedId && all.some(p => p.id === selectedId))
+      params.set("id", selectedId);
     if (bounds) params.set("bbox", bounds.join(","));
     else params.delete("bbox");
     if (polygon.length) params.set("polygon", JSON.stringify(polygon));
@@ -188,8 +197,8 @@ export function Explorer({
     const suffix = params.toString(),
       url = `${location.pathname}${suffix ? `?${suffix}` : ""}${location.hash}`;
     if (url !== `${location.pathname}${location.search}${location.hash}`)
-      window.history.replaceState(null, "", url);
-  }, [filters, bounds, polygon, hydrated]);
+      window.history.replaceState(history.state, "", url);
+  }, [filters, bounds, polygon, hydrated, performance, mobileView, mobileDetail, selectedId, all]);
   useEffect(() => {
     if (!liveMode) return;
     const controller = new AbortController(),
@@ -202,12 +211,12 @@ export function Explorer({
           center: scopeCenter,
         })
           .then((res) => {
-            if (res && res.length > 0) setAll(res);
+            if (!controller.signal.aborted) setAll(res);
           })
           .catch((e) => {
-            if (e.name !== "AbortError") setError(e.message);
+            if (!controller.signal.aborted) { setAll([]); setError(e.message); }
           })
-          .finally(() => setLoading(false));
+          .finally(() => { if (!controller.signal.aborted) setLoading(false); });
       }, 250);
     return () => {
       clearTimeout(timer);
@@ -379,6 +388,7 @@ export function Explorer({
   };
   return (
     <main id="main" className="explorer">
+      {!liveMode && <strong className="preview-badge">{tr("Preview only · Sample listings", "ตัวอย่างเท่านั้น ไม่มีประกาศจริง")}</strong>}
       <Suspense fallback={null}>
         <QuerySync
           setFilters={setFilters}
@@ -643,7 +653,7 @@ export function Explorer({
                 />
               </label>
             ))}
-            {(["ownership", "furnishing", "status"] as const).map((key) => (
+            {(["ownership", "furnishing", "status"] as const).filter(key => liveMode || key !== "status").map((key) => (
               <label key={key}>
                 {key === "ownership"
                   ? tr("Ownership", "กรรมสิทธิ์")

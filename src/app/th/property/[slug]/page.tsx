@@ -13,12 +13,13 @@ export async function generateMetadata({
   const { slug } = await params;
   const p = snapshots().find((p) => p.slug === slug);
   if (!p) return {};
+  if (process.env.NEXT_PUBLIC_DATA_MODE !== "live")
+    return { title: p.title.th, description: p.description.th };
   return {
-    title: p.title.th,
-    description: p.description.th,
+    title: "รายละเอียดอสังหาริมทรัพย์",
     alternates: {
-      canonical: `/th/property/${p.slug}/`,
-      languages: { en: `/property/${p.slug}/`, th: `/th/property/${p.slug}/` },
+      canonical: `/th/property/${slug}/`,
+      languages: { en: `/property/${slug}/`, th: `/th/property/${slug}/` },
     },
   };
 }
@@ -30,5 +31,5 @@ export default async function Page({
   const { slug } = await params;
   const p = snapshots().find((p) => p.slug === slug);
   if (!p) notFound();
-  return <PropertyPage snapshot={p} />;
+  return <PropertyPage id={p.id} slug={slug} snapshot={process.env.NEXT_PUBLIC_DATA_MODE === "live" ? undefined : p} />;
 }

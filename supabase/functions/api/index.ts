@@ -1,10 +1,10 @@
-import { ApiError,publicProperty,parsePropertyQuery,text,sha256,importRows,parseCsv,safeCsvCell,coordinate } from "../_shared/domain.ts";
+import { ApiError,publicProperty,parsePropertyQuery,text,importRows,parseCsv,safeCsvCell,coordinate } from "../_shared/domain.ts";
 import { serve,client,env,body,json,checkDb,admin,rate,fetchJson,fx } from "../_shared/runtime.ts";
 import {auditMutation,capRows,contentWriteFields,reportRange} from "../_shared/admin-input.ts";
 import {publicContentResponse} from "../_shared/public-content.ts";
 import {apiParts} from "../_shared/api-path.ts";
 import {brokerRoute,brokerAdminRoute,type BrokerDb} from "../_shared/broker-api.ts";
-import {contactRoute} from "../_shared/contact-relay.ts";
+import {contactRoute,inquiryArguments,inquiryChannels} from "../_shared/contact-relay.ts";
 const propertiesFields=["slug","title","description","transaction","type","price_thb","area_m2","land_area_m2","beds","baths","floor","built_year","ownership","furnishing","status","zone","province","amenities","published","demo","source_id","source_url","rights_status","ownership_evidence","expires_at"];
 function safeFields(raw:any,allowed:string[]):any{return Object.fromEntries(Object.entries(raw).filter(([k])=>allowed.includes(k)));}
 async function writeProperty(db:any,raw:any,id?:string,actor?:string):Promise<any>{
@@ -86,11 +86,17 @@ serve(async req=>{
     if(!parts[1]){
       const filters=parsePropertyQuery(url),limit=filters.limit;
       const rows=checkDb(await db.rpc("search_properties_v2",{p_filters:{...filters,limit:limit+1}})),page=rows.slice(0,limit),last=page.at(-1);
-      return json({items:page.map((r:any)=>publicProperty(r.row_data)),nextCursor:rows.length>limit&&last?encodeURIComponent(JSON.stringify({sort:filters.sort,id:last.row_data.id,value:last.sort_value})):null});
+      return json({items:page.filter((r:any)=>r.row_data.demo===false).map((r:any)=>publicProperty(r.row_data)),nextCursor:rows.length>limit&&last?encodeURIComponent(JSON.stringify({sort:filters.sort,id:last.row_data.id,value:last.sort_value})):null});
     }
     const key=text(parts[1],1,100);if(!/^[a-zA-Z0-9_-]+$/.test(key))throw new ApiError(422,"invalid_property_id");
     const property=checkDb(await (/^[0-9a-f-]{36}$/.test(key)?db.from("public_properties").select("*").eq("id",key):db.from("public_properties").select("*").eq("slug",key)).maybeSingle());
-    if(!property)throw new ApiError(404,"property_not_found");
+    if(!property || property.demo!==false)throw new ApiError(404,"property_not_found");
+    if(parts[2]==="recipient"){
+      const channels=inquiryChannels();
+      if(!channels.length)return json(null);
+      const target=checkDb(await db.rpc("inquiry_recipient_v2",{p_property:property.id,p_channels:channels}).abortSignal(AbortSignal.timeout(8000)));
+      return json(target?{kind:target.kind,revision:target.revision}:null);
+    }
     if(parts[2]==="nearby"){const loc=property.public_location;return json({items:checkDb(await db.rpc("nearby_content",{p_lat:loc.lat,p_lng:loc.lng,p_radius:5000}))});}
     return json(publicProperty(property));
   }
@@ -114,20 +120,20 @@ serve(async req=>{
     return json({recorded:true},202);
   }
   if(req.method==="POST"&&parts[0]==="inquiries"){
-    const raw=await body(req);if(raw.website||raw.honeypot)throw new ApiError(422,"spam_rejected");
-    if(raw.consent!==true||raw.consentToShare!==true)throw new ApiError(422,"inquiry_contact_consent_required");
-    const name=text(raw.name,2,100),email=text(raw.email,3,254),country=text(raw.country,2,80),message=text(raw.message,10,4000),propertyId=text(raw.propertyId,36,36),key=text(req.headers.get("Idempotency-Key"),8,128);
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^[0-9a-f-]{36}$/.test(propertyId))throw new ApiError(422,"invalid_inquiry");
-    if(!env("TURNSTILE_SECRET_KEY"))throw new ApiError(503,"turnstile_not_configured");
+    const channels=inquiryChannels();
+    if(!channels.length)throw new ApiError(503,"recipient_verification_required");
     await rate(req,db,"inquiry",5);
-    const token=text(raw.turnstileToken,1,2048),form=new URLSearchParams({secret:env("TURNSTILE_SECRET_KEY"),response:token});
+    const raw=await body(req),args=await inquiryArguments(raw,req.headers.get("Idempotency-Key"));
+    const form=new URLSearchParams({secret:env("TURNSTILE_SECRET_KEY"),response:text(raw.turnstileToken,1,2048)});
     const check=await fetchJson("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",body:form});
-    if(!check.success||check.action!=="inquiry"||!env("TURNSTILE_HOSTNAMES").split(",").includes(check.hostname))throw new ApiError(422,"turnstile_failed");
-    const payload=await sha256(JSON.stringify({name,email,country,message,propertyId,consentToShare:true})),result=await db.rpc("submit_contact_inquiry",{p_property:propertyId,p_name:name,p_email:email,p_country:country,p_message:message,p_key:await sha256(key),p_payload:payload,p_share:true});
-    if(result.error){if(result.error.message.includes("Idempotency conflict"))throw new ApiError(409,"idempotency_conflict");if(result.error.message.includes("Property unavailable"))throw new ApiError(422,"property_unavailable");throw new ApiError(503,"inquiry_not_saved");}
-    if(env("EMAIL_WORKER_SECRET"))await fetch(env("SUPABASE_URL")+"/functions/v1/deliver-email",{method:"POST",headers:{Authorization:"Bearer "+env("EMAIL_WORKER_SECRET")},signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)console.error("deliver-email dispatch failed",r.status)},e=>console.error("deliver-email dispatch failed",e.name));
-    if(env("CONTACT_DELIVERY_ENABLED")==="true"&&env("CONTACT_WORKER_SECRET"))await fetch(env("SUPABASE_URL")+"/functions/v1/deliver-contact",{method:"POST",headers:{Authorization:"Bearer "+env("CONTACT_WORKER_SECRET")},signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)console.error("deliver-contact dispatch failed",r.status)},e=>console.error("deliver-contact dispatch failed",e.name));
-    return json({id:result.data.id,duplicate:result.data.duplicate,emailStatus:result.data.emailStatus,contactStatus:result.data.contactStatus},result.data.duplicate?200:202);
+    if(check.success!==true||check.action!=="inquiry"||!check.hostname||!env("TURNSTILE_HOSTNAMES").split(",").map(s=>s.trim()).includes(check.hostname))throw new ApiError(422,"turnstile_failed");
+    const result=await db.rpc("submit_inquiry_v2",{...args,p_channels:channels}).abortSignal(AbortSignal.timeout(8000));
+    if(result.error){
+      if(result.error.message.includes("Recipient changed"))throw new ApiError(409,"recipient_changed");
+      if(result.error.message.includes("Idempotency conflict"))throw new ApiError(409,"idempotency_conflict");
+      throw new ApiError(503,"inquiry_not_saved");
+    }
+    return json(result.data,result.data.duplicate?200:202);
   }
   throw new ApiError(404,"not_found");
 });

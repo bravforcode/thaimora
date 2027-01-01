@@ -1,4 +1,6 @@
-import {readJson,rest,runSync,upsertPreserving} from "./lib/db";
+import {rest,runSync,upsertPreserving} from "./lib/db";
+import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import {coordinate,text} from "../supabase/functions/_shared/domain";
 import {licensedOsmRecords} from "../supabase/functions/_shared/sources";
 import {resolve} from "node:path";
@@ -18,8 +20,13 @@ export async function importPois(source:any,licenseConfirmed=false):Promise<void
   return {rows_read:rows.length,rows_written:await upsertPreserving("pois",valid),detail:{license:"ODbL source database stored separately",attribution:"© OpenStreetMap contributors"}};
  });
 }
+export async function importReviewedPois(file:Buffer){
+ const approved=process.env.POI_APPROVED_SHA256?.trim().toLowerCase();
+ if(!approved||approved!==createHash("sha256").update(file).digest("hex"))throw new Error("osm_license_review_required");
+ await importPois(JSON.parse(file.toString("utf8")),true);
+}
 async function main(){
  const file=process.argv[2];if(!file)throw new Error("Pass licensed normalized POI JSON path");
- await importPois(await readJson(file),process.env.POI_LICENSE_CONFIRMED==="true");
+ await importReviewedPois(await readFile(file));
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))main().catch(e=>{console.error(e.message);process.exitCode=1;});

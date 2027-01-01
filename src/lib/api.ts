@@ -8,7 +8,7 @@ import {
   type Inquiry,
 } from "./property";
 export const liveMode = process.env.NEXT_PUBLIC_DATA_MODE === "live";
-const base = process.env.NEXT_PUBLIC_API_URL || "https://hpjmttoxomdhxxsourih.supabase.co/functions/v1/api";
+const base = liveMode ? process.env.NEXT_PUBLIC_API_URL : undefined;
 export type SearchScope = {
   bounds?: Bounds;
   polygon?: Point[];
@@ -19,9 +19,11 @@ export async function api<T>(
   init: RequestInit = {},
   token?: string,
 ): Promise<T> {
+  if (path.includes("10000000-0000-4000-8000-")) throw new Error("Sample listing");
   if (!base) throw new Error("Live API is not configured.");
   const response = await fetch(`${base}${path}`, {
     ...init,
+    signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     headers: {
       "Content-Type": "application/json",
       ...init.headers,
@@ -30,6 +32,8 @@ export async function api<T>(
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    if (response.status === 409 && body?.error?.code === "recipient_changed")
+      throw new DOMException("Recipient changed", "recipient_changed");
     throw new Error(
       body?.error?.message ??
         body?.message ??
@@ -71,7 +75,7 @@ export async function getProperties(
       items: unknown[];
       total?: number;
       nextCursor?: string | null;
-    }>(`/v1/properties?${query}`, { signal });
+    }>(`/v1/properties?${query}`, { signal, cache: "no-store" });
     if (!Array.isArray(result.items))
       throw new Error("The listing response is invalid.");
     items.push(...result.items.map((p) => propertySchema.parse(p)));
@@ -92,7 +96,7 @@ export async function getProperties(
   );
 }
 export async function getProperty(id: string) {
-  const result = await api<unknown>(`/v1/properties/${id}`);
+  const result = await api<unknown>(`/v1/properties/${id}`, { cache: "no-store" });
   return propertySchema.parse(
     result && typeof result === "object" && "property" in result
       ? (result as { property: unknown }).property

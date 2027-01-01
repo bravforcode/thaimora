@@ -1,0 +1,44 @@
+import { expect, test } from "@playwright/test";
+
+test.skip(!process.env.PREVIEW_URL, "Requires public guide export");
+
+test("Find and save a neighbourhood across languages", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/", { waitUntil: "networkidle" });
+  const results = page.locator(".results button");
+  await expect(results).toHaveCount(6);
+  if (process.env.GUIDE_EVIDENCE) await page.screenshot({ path: process.env.GUIDE_EVIDENCE + "/" + testInfo.project.name + "-en.png" });
+  await page.getByRole("button", { name: "Beaches" }).click();
+  await expect(results).toHaveCount(3);
+  await page.getByRole("searchbox").fill("กะตะ");
+  await expect(results).toHaveCount(1);
+  await expect(page.locator(".actions .primary")).toHaveAttribute("href", /phuket-town\/karon$/);
+  await expect(page.locator(".actions a").last()).toHaveAttribute("href", /google\.com\/maps/);
+  await page.locator(".actions button").click();
+  await page.locator(".lang").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "th");
+  await expect(page.locator("h2")).toHaveText("หาดกะตะ");
+  await page.locator(".saved").click();
+  await expect(results).toHaveCount(1);
+  await page.locator(".actions button").click();
+  await expect(page.locator(".empty")).toBeVisible();
+  await page.locator(".empty button").click();
+  await expect(results).toHaveCount(6);
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(results).toHaveCount(6);
+  await page.getByRole("searchbox").fill("zzzz");
+  await expect(page.locator(".empty")).toBeVisible();
+  await page.locator(".empty button").click();
+  await results.nth(1).click();
+  await expect(page.locator("h2")).toHaveText("เมืองเก่าภูเก็ต");
+  await page.evaluate(() => window.scrollTo(0,0));
+  if (process.env.GUIDE_EVIDENCE) await page.screenshot({ path: process.env.GUIDE_EVIDENCE + "/" + testInfo.project.name + "-th.png" });
+  await page.locator(".summary button").click();
+  await expect(page.locator(".map")).toBeInViewport();
+  await expect(page.locator(".pin")).toHaveCount(6, { timeout: 18000 });
+  await page.locator(".pin").first().click();
+  await expect(page.locator("h2")).toHaveText("หาดบานาน่า");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  expect(errors).toEqual([]);
+});

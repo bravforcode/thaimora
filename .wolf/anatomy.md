@@ -1,7 +1,12 @@
 # anatomy.md
 
-> Auto-maintained by OpenWolf. Last scanned: 2026-10-04T08:37:41.773Z
-> Files: 275 tracked | Anatomy hits: 0 | Misses: 0
+> Auto-maintained by OpenWolf. Last scanned: 2027-01-01T09:11:08.121Z
+> Files: 280 tracked | Anatomy hits: 0 | Misses: 0
+
+## ../../../../AppData/Local/Temp/claude/s/201432504859/scratchpad/
+
+- `fix3.py` — edit, new (~2652 tok)
+- `fix4.py` — edit (~1263 tok)
 
 ## ./
 
@@ -55,6 +60,15 @@
 ## .impeccable/surfaces/
 
 - `property-explorer.md` — Thaimora property explorer (~449 tok)
+
+## Live guide launch scope
+
+
+## PhuketLens release preview
+
+
+## Public neighbourhood guide
+
 
 ## docs/
 
@@ -195,11 +209,9 @@
 
 ## src/app/owner/
 
-- `page.tsx` — Owner membership page (noindex)
 
 ## src/app/owner/dashboard/
 
-- `page.tsx` — Owner report dashboard (noindex)
 
 ## src/app/privacy/
 
@@ -239,11 +251,9 @@
 
 ## src/app/th/owner/
 
-- `page.tsx` — Thai owner membership page (noindex)
 
 ## src/app/th/owner/dashboard/
 
-- `page.tsx` — Thai owner report dashboard (noindex)
 
 ## src/app/th/privacy/
 
@@ -262,9 +272,8 @@
 - `admin-map.tsx` — AdminMap — renders map — uses useRef, useState, useEffect (~848 tok)
 - `admin.tsx` — AdminMap — renders chart — uses useState, useEffect (~17440 tok)
 - `broker-admin.tsx` — membersSchema — renders form, table — uses useState, useEffect (~1586 tok)
-- `broker-report.tsx` — ReportPanel: KPI, daily trend, per-listing and lead tables, status select, CSV export
-- `broker.tsx` — destinationSchema — renders form — uses useState, useRef, useCallback, useEffect (~9448 tok)
 - `broker-demo.tsx` — BrokerDemoDesk — renders sample listings and device-local inquiries; preview only — uses useState, useEffect (~1800 tok)
+- `broker.tsx` — destinationSchema — renders form — uses useState, useRef, useCallback, useEffect (~9448 tok)
 - `content-automation.tsx` — ContentAutomation — renders table — uses useState, useEffect (~1407 tok)
 - `content-freshness.tsx` — ContentFreshness (~509 tok)
 - `content-page.tsx` — ContentPage — renders map — uses useState, useEffect (~3453 tok)
@@ -283,7 +292,6 @@
 - `api.ts` — Exports liveMode, SearchScope, api, propertyQuery + 10 more (~1760 tok)
 - `broker-api.ts` — Zod schemas: brokerConfigSchema, brokerProfileSchema, brokerMeSchema, galleryImage + 4 more (~1526 tok)
 - `broker-auth.ts` — API routes: GET (2 endpoints) (~1198 tok)
-- `broker-report.ts` — reportWindow, bangkokToday, fillDailySeries, formatResponseTime (pure, no network)
 - `content-automation.ts` — Exports protectedSourceRecord (~79 tok)
 - `demo.ts` — Exports demoPlaces, demoProperties, previewFX, demoPOIs (~1650 tok)
 - `import.ts` — Exports parseCSV, parseImportRows, DuplicatePolicy, applyPreviewImport + 2 more (~2513 tok)
@@ -298,8 +306,8 @@
 - `public-content-client.ts` — A tab-local cache for public editorial content only. Never use for offers or PII. (~2121 tok)
 - `published.ts` — Zod schema and converter for agent-posted demo listings in localStorage; usePublished hook merges them into the home map (~900 tok)
 - `snapshot.ts` — Exports snapshots (~187 tok)
-- `store.ts` — readStore / writeStore: guarded localStorage helpers for demo state (try/catch on every access) (~150 tok)
 - `source-health.ts` — Upstream freshness is independent of a successful read of our public API. (~254 tok)
+- `store.ts` — readStore / writeStore: guarded localStorage helpers for demo state (try/catch on every access) (~150 tok)
 - `use-public-content.ts` — Expire events locally at their exclusive end time, including after a tab resumes. (~366 tok)
 
 ## supabase/
@@ -321,7 +329,6 @@
 - `api-path.ts` — Exports apiParts (~137 tok)
 - `broker-api.ts` — API routes: GET (1 endpoints) (~4656 tok)
 - `broker-billing.ts` — Exports STRIPE_VERSION, ObjectValue, record, objectId + 8 more (~1892 tok)
-- `broker-report.ts` — reportWindow, leadPage, csvText, csvResponse; CSV is BOM-prefixed and formula-safe.
 - `broker-webhook.ts` — API routes: GET (1 endpoints) (~938 tok)
 - `contact-relay.ts` — API routes: GET (4 endpoints) (~2618 tok)
 - `content-sync.ts` — Visitor routes never fetch upstream data. Only leased, fixed registry sources run here. (~3845 tok)
@@ -381,8 +388,6 @@
 - `202610040007_contact_relay.sql` — Inquiries notify only the listing's privately assigned, consenting recipient. (~5987 tok)
 - `202610040008_contact_scheduler.sql` — OFF until real accounts are configured. Queued auth is short-lived, never a bearer. (~1555 tok)
 - `202610040009_contact_preferences_upsert.sql` — PostgreSQL checks proposed INSERT rows before ON CONFLICT selects the linked row. (~774 tok)
-- `202610270001_owner_accounts.sql` — Owners reuse broker entitlement; owner approval required by default; pending owners cannot start Checkout.
-- `202610270002_broker_reports.sql` — Report RPCs are security-definer and trust only the JWT-derived actor; first_response_at set by trigger, not backfilled.
 
 ## supabase/operations/
 
@@ -407,7 +412,6 @@
 - `content-freshness.spec.ts` — ", async route => { (~1446 tok)
 - `material-fixes.spec.ts` — ", async (route) => { (~3728 tok)
 - `material-fixes.test.ts` — Declares id (~1711 tok)
-- `owner.spec.ts` — Owner dashboard fit at 360/390/1024/1440 px; CSV download; membership copy
 - `playwright.config.ts` — Playwright test configuration (~224 tok)
 
 ## tests/integration/
@@ -417,9 +421,6 @@
 - `boundaries.test.ts` — Declares row (~1577 tok)
 - `broker-billing.deno.ts` — ObjectValue: equal, rejects, subscription + 4 more (~3031 tok)
 - `broker-contact.sql` — Hosted-safe synthetic assertions. Every named fixture/configuration change rolls back. (~4358 tok)
-- `broker-owner.sql` — Owner account kind and approval rule; rolls back.
-- `broker-report-api.test.ts` — Report window, lead page and CSV helper contracts.
-- `broker-reports.sql` — Report RPC totals, lead status and response time; rolls back.
 - `contact-preferences-upsert.sql` — Regression for actual 23514: INSERT checks precede ON CONFLICT UPDATE. (~600 tok)
 - `contact-relay.deno.ts` — API routes: GET, DELETE (5 endpoints) (~2939 tok)
 - `content-automation.sql` — Safe on the hosted database: all named fixtures/configuration changes roll back. (~3477 tok)
@@ -459,7 +460,6 @@
 - `api.test.ts` — API routes: GET (6 endpoints) (~1286 tok)
 - `broker-api.test.ts` — Declares config (~1440 tok)
 - `broker-auth.test.ts` — API routes: GET (1 endpoints) (~1133 tok)
-- `broker-report.test.ts` — reportWindow, bangkokToday, fillDailySeries, formatResponseTime, brokerReportSchema
 - `content-automation.test.ts` (~202 tok)
 - `live-content.test.ts` — Declares event (~226 tok)
 - `pagination.test.ts` — Declares rows (~238 tok)

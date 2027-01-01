@@ -31,7 +31,7 @@ npx tsx scripts/sync-content.ts tat reads CKAN package_show metadata daily, down
 
 npx tsx scripts/sync-content.ts poi calls the Geoapify Places API inside configured CONTENT_BBOX. GEOAPIFY_RIGHTS_CONFIRMED remains false until API terms/data rights are approved. OSM-derived raw source data is stored in osm_pois, separately from proprietary inventory, with source URL, license and fetch time. Public attribution must include Geoapify and OpenStreetMap where applicable.
 
-npx tsx scripts/import-pois.ts path/to/licensed-osm-pois.json accepts actual normalized OSM records only after licenseVerified=true in the reviewed source wrapper or POI_LICENSE_CONFIRMED=true. Each record requires an osm: ID, OSM source URL, ODbL attribution, valid coordinate and bilingual name. Store/share the OSM-derived source database and modifications under its applicable ODbL terms; do not relicense proprietary listings or hotels as OSM data.
+Before an authorized import, the data owner must review the exact OSM file and its licensing evidence. Record its SHA-256 digest in the protected job variable `POI_APPROVED_SHA256` after approval. Never calculate approval automatically in the import job. The CLI reads the file once and checks the reviewed bytes before any database request. Old global flags and declarations inside the input cannot authorize an import. Each record needs an OSM ID, source URL, ODbL attribution, valid coordinate and bilingual name. Keep the OSM source separate from proprietary inventory.
 
 npx tsx scripts/sync-content.ts fx uses Frankfurter v2 /rates?base=THB daily. The API returns the source date and marks old data stale; converted display currency never replaces the primary THB property price or a provider's actual requested offer currency.
 

@@ -46,7 +46,7 @@ export function Header() {
           <Link
             className="saved-link"
             href="/explore/?favorites=1"
-            aria-label={tr("Saved properties", "รายการโปรด")}
+            aria-label={`${tr("Saved properties", "รายการโปรด")} ${favorites.length}`}
           >
             <Heart size={20} />
             <span>{tr("Saved", "รายการโปรด")}</span>
@@ -94,11 +94,12 @@ export function Header() {
                   <option value="sqft">ft²</option>
                 </select>
               </label>
-              <Link href="/?transaction=sale">{tr("Buy", "ซื้อ")}</Link>
-              <Link href="/?transaction=rent">{tr("Rent", "เช่า")}</Link>
+              <Link href="/explore/?transaction=sale">{tr("Buy", "ซื้อ")}</Link>
+              <Link href="/explore/?transaction=rent">{tr("Rent", "เช่า")}</Link>
               <Link href="/guide/">{tr("Explore Phuket", "สำรวจภูเก็ต")}</Link>
               <Link href="/broker/">{tr("For agents", "สำหรับนายหน้า")}</Link>
               <Link href="/owner/">{tr("For owners", "สำหรับเจ้าของทรัพย์")}</Link>
+              <Link href="/dashboard/">{tr("Owner / agent sign-in", "เข้าสู่ระบบเจ้าของ / นายหน้า")}</Link>
               <Link href="/admin/">
                 {tr("Staff preview", "ตัวอย่างสำหรับเจ้าหน้าที่")}
               </Link>
@@ -110,10 +111,11 @@ export function Header() {
   );
 }
 export function Footer() {
-  const { tr } = useSettings();
+  const { tr, openCookies } = useSettings();
   return (
     <footer className="footer">
       <span>© 2026 PhuketLens</span>
+      <button className="cookie-settings" onClick={openCookies}>{tr("Cookie settings", "ตั้งค่าคุกกี้")}</button>
       <Link href="/privacy/">{tr("Privacy", "ความเป็นส่วนตัว")}</Link>
       <Link href="/terms/">
         {tr("Terms & property disclaimer", "ข้อกำหนดและข้อจำกัด")}
