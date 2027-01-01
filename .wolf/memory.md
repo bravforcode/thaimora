@@ -76,3 +76,5 @@ Final feature documentation summary: current source/fixture/rollback and OFF-sta
 | 15:48 | Created ../../../../AppData/Local/Temp/claude/s/201432504859/scratchpad/fix3.py | — | ~2652 |
 | 16:11 | Created ../../../../AppData/Local/Temp/claude/s/201432504859/scratchpad/fix4.py | — | ~1263 |
 | 18:10 | Fixed map pins when tiles fail, the search check and its fixture | src/components/island-map.tsx, scripts/lib/guide-output.ts, tests | 129 unit, 52 integration, 17 deployment passed. The 16:18 live browser run failed 6 of 18 with no pins; the same build passed 18 of 18 later, cause not found | n/a |
+
+| 22:10 | Merged the default branch and fixed the workflow files GitHub rejected | .github/workflows/*.yml | unit tests, typecheck and lint passed | n/a |
