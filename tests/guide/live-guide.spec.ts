@@ -147,7 +147,8 @@ test("the map survives failed tiles and says so when the style fails", async ({ 
   await page.goto("/");
   await page.locator(".summary button").click();
   await expect(page.locator(".pin")).toHaveCount(6, { timeout: 30000 });
-  expect(failedTiles).toBeGreaterThan(0);
+  // Pins appear with the style, before the first tile is requested.
+  await expect.poll(() => failedTiles, { timeout: 15000 }).toBeGreaterThan(0);
   await expect(page.locator(".map-error")).toHaveCount(0);
 
   await page.unroute("https://tiles.openfreemap.org/**");
