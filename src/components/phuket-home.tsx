@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
@@ -8,14 +8,14 @@ import {
   Bed,
   Heart,
   Ruler,
-  Storefront,
-  UserCircle,
 } from "@phosphor-icons/react";
 import { LocaleLink as Link, useSettings } from "./context";
-import { InquiryButton } from "./inquiry";
+import { getProperties, liveMode } from "@/lib/api";
+import { recipient } from "@/lib/recipient";
+import { InquiryStatus } from "./inquiry";
 import { previewFX } from "@/lib/demo";
-import { priceLabel, type PublicProperty } from "@/lib/property";
-import { type HomeListing } from "@/lib/listings";
+import { defaultFilters, priceLabel, type PublicProperty } from "@/lib/property";
+import { withDefaultChannel, type HomeListing } from "@/lib/listings";
 import { toHomeListing, usePublished } from "@/lib/published";
 import { countByZone, zoneById, zoneIdFor, zoneLabel, zones } from "@/lib/zones";
 
@@ -38,9 +38,23 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
   const { locale, tr, currency, unit, favorites, toggleFavorite } =
     useSettings();
   const { items: published } = usePublished();
+  const [fresh, setFresh] = useState<HomeListing[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!liveMode) return;
+    const controller = new AbortController();
+    getProperties(defaultFilters, controller.signal)
+      .then(rows => {
+        if (!controller.signal.aborted) setFresh(withDefaultChannel(rows));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) { setFresh([]); setFailed(true); }
+      });
+    return () => controller.abort();
+  }, []);
   const listings = useMemo(
-    () => [...catalog, ...published.map((p, i) => toHomeListing(p, i))],
-    [catalog, published],
+    () => liveMode ? fresh ?? [] : [...catalog, ...published.map((p, i) => toHomeListing(p, i))],
+    [catalog, published, fresh],
   );
   const [activeZone, setActiveZone] = useState<string | null>(null),
     [selectedId, setSelectedId] = useState<string | null>(null),
@@ -58,7 +72,43 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
       ),
     [listings, activeZone, transaction, type],
   );
-  const selected = listings.find((l) => l.id === selectedId) ?? null;
+  const selected = zoneListings.find((l) => l.id === selectedId) ?? null;
+  const [restored, setRestored] = useState(false);
+  const lastSelection = useRef<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    function restore() {
+      const q = new URLSearchParams(location.search);
+      const deal = q.get("transaction"), kind = q.get("type");
+      setActiveZone(zoneById(q.get("zone"))?.id ?? null);
+      setType(kind && Object.hasOwn(typeLabels, kind) ? kind : "");
+      setTransaction(deal === "rent" || deal === "sale" ? deal : "");
+      setSelectedId(q.get("id"));
+      setRestored(true);
+    }
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  useEffect(() => {
+    if (!restored || (liveMode && !fresh)) return;
+    const url = new URL(location.pathname, location.origin);
+    if (activeZone) url.searchParams.set("zone", activeZone);
+    if (transaction) url.searchParams.set("transaction", transaction);
+    if (type) url.searchParams.set("type", type);
+    if (selected && !selected.published) url.searchParams.set("id", selected.id);
+    if (url.search !== location.search) history.replaceState(history.state, "", url);
+    if (!selected && selectedId) setSelectedId(null);
+  }, [restored, activeZone, transaction, type, selected, selectedId, fresh]);
+  useEffect(() => {
+    const previous = lastSelection.current;
+    lastSelection.current = selected?.id ?? null;
+    if (selected) {
+      panel.current?.querySelector<HTMLButtonElement>(".detail-top button")?.focus();
+    } else if (previous) {
+      document.getElementById("row-" + previous)?.focus();
+    }
+  }, [selected]);
   const ownerCount = listings.filter((l) => l.channel.kind === "owner").length;
   const agentCount = listings.length - ownerCount;
   const sizeLabel = (p: PublicProperty) => {
@@ -69,7 +119,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
       : `${m2.toLocaleString(digits)} m²`;
   };
   const priceOf = (p: PublicProperty) =>
-    priceLabel(p, locale, currency, previewFX.rates) +
+    priceLabel(p, locale, currency, liveMode ? undefined : previewFX.rates) +
     (p.transaction === "rent" ? tr(" / month", " / เดือน") : "");
   const pickZone = (id: string | null) => {
     setActiveZone(id);
@@ -80,6 +130,8 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
   return (
     <main id="main" className="home">
       <section className="home-intro">
+        {failed && <p role="alert">{tr("Listings unavailable. Please reload.", "ไม่สามารถโหลดประกาศได้ กรุณาโหลดหน้าใหม่")}</p>}
+        {!liveMode && <strong className="preview-badge">{tr("Preview only · Sample listings", "ตัวอย่างเท่านั้น ไม่มีประกาศจริง")}</strong>}
         <h1>
           {tr("Find your place in Phuket", "หาที่ใช่ในภูเก็ต")}
         </h1>
@@ -99,6 +151,10 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
             selectedId={selectedId}
             onZone={pickZone}
             onListing={setSelectedId}
+            onGroup={() => {
+              setSelectedId(null);
+              requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>(".listing-row, .zone-row")?.focus());
+            }}
           />
           {zone && (
             <button
@@ -112,7 +168,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
           )}
         </section>
 
-        <aside className="home-panel" aria-live="polite">
+        <aside ref={panel} className="home-panel" aria-live="polite">
           {!zone && (
             <>
               <div className="panel-card">
@@ -123,6 +179,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                       <button
                         type="button"
                         className="zone-row"
+                        disabled={!restored}
                         onClick={() => pickZone(z.id)}
                       >
                         <span className="zone-row-name">{zoneLabel(z, locale)}</span>
@@ -136,7 +193,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                   ))}
                 </ul>
               </div>
-              <div className="panel-card stats-card">
+              {!liveMode && <div className="panel-card stats-card">
                 <div>
                   <b>{listings.length}</b>
                   <span>{tr("listings", "รายการ")}</span>
@@ -149,12 +206,12 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                   <b>{agentCount}</b>
                   <span>{tr("via agents", "ผ่านนายหน้า")}</span>
                 </div>
-              </div>
+              </div>}
               <div className="panel-card cta-card">
                 <p>
                   {tr(
-                    "Own property here? List it yourself or join as an agent.",
-                    "มีทรัพย์สินในภูเก็ต? ลงประกาศเองหรือสมัครเป็นนายหน้า",
+                    "Membership is closed. Existing members can access their dashboard.",
+                    "ยังไม่เปิดรับสมาชิก สมาชิกเดิมเข้าแดชบอร์ดได้",
                   )}
                 </p>
                 <Link className="button primary" href="/dashboard/">
@@ -207,15 +264,17 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                   <li key={l.id}>
                     <button
                       type="button"
+                      id={"row-" + l.id}
                       className="listing-row"
                       onClick={() => setSelectedId(l.id)}
                     >
-                      <img src={l.images[0]?.url} alt="" loading="lazy" />
+                      <span className="sample-photo"><img src={l.images[0]?.url} alt="" loading="lazy" />{!liveMode && <small>{tr("Illustration", "ภาพประกอบ")}</small>}</span>
                       <span className="listing-row-body">
                         <b>{locale === "th" ? l.title.th : l.title.en}</b>
+                        {!liveMode && <span>{tr("Sample listing", "ประกาศตัวอย่าง")}</span>}
                         <span className="listing-row-price">{priceOf(l)}</span>
                         <span className="listing-row-meta">
-                          {typeName(l.type)} · {l.beds} {tr("bd", "นอน")} ·{" "}
+                          {typeName(l.type)} · {l.type !== "land" && <>{l.beds} {tr("bd", "นอน")} · </>}
                           {sizeLabel(l)}
                         </span>
                         <ChannelTag listing={l} />
@@ -229,6 +288,9 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                       "No listings match these filters in this area.",
                       "ไม่มีรายการที่ตรงกับตัวกรองในพื้นที่นี้",
                     )}
+                    <button className="text-link" onClick={() => { setTransaction(""); setType(""); }}>
+                      {tr("Clear filters", "ล้างตัวกรอง")}
+                    </button>
                   </li>
                 )}
               </ul>
@@ -259,23 +321,27 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                   {tr("Save", "บันทึก")}
                 </button>
               </div>
+              <div className="sample-photo">
               <img
                 className="detail-photo"
                 src={selected.images[0]?.url}
                 alt={locale === "th" ? selected.images[0]?.alt.th : selected.images[0]?.alt.en}
               />
+              {!liveMode && <small>{tr("Illustration", "ภาพประกอบ")}</small>}
+              </div>
               {selected.images[0]?.credit && (
                 <p className="photo-credit">{selected.images[0].credit}</p>
               )}
               <h2>{locale === "th" ? selected.title.th : selected.title.en}</h2>
+              {!liveMode && <strong>{tr("Sample listing", "ประกาศตัวอย่าง")}</strong>}
               <p className="detail-price">{priceOf(selected)}</p>
               <ul className="spec-row">
-                <li>
+                {selected.type !== "land" && <><li>
                   <Bed size={16} /> {selected.beds} {tr("bedrooms", "ห้องนอน")}
                 </li>
                 <li>
                   <Bathtub size={16} /> {selected.baths} {tr("bathrooms", "ห้องน้ำ")}
-                </li>
+                </li></>}
                 <li>
                   <Ruler size={16} /> {sizeLabel(selected)}
                 </li>
@@ -288,7 +354,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
                   ? selected.description.th
                   : selected.description.en}
               </p>
-              <ChannelBox listing={selected} />
+              <div className="channel-box"><ChannelTag listing={selected} /><InquiryStatus key={selected.id} property={selected} /></div>
               {!selected.published && (
                 <Link className="text-link" href={`/property/${selected.slug}/`}>
                   {tr("Full property page", "หน้ารายละเอียดเต็ม")}
@@ -303,43 +369,12 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
 }
 
 function ChannelTag({ listing }: { listing: HomeListing }) {
-  const { tr } = useSettings();
+  const { locale, tr } = useSettings();
+  if (liveMode) return null;
+  const kind = recipient(listing.channel.kind, locale === "th");
   return listing.channel.kind === "owner" ? (
     <span className="tag owner">{tr("Owner direct", "เจ้าของขายเอง")}</span>
   ) : (
-    <span className="tag agent">{tr("Via agent", "ผ่านนายหน้า")}</span>
-  );
-}
-
-function ChannelBox({ listing }: { listing: HomeListing }) {
-  const { tr } = useSettings();
-  if (listing.channel.kind === "owner")
-    return (
-      <div className="channel-box">
-        <p>
-          <UserCircle size={18} />{" "}
-          {tr(
-            "Sold directly by the owner. Send your question through PhuketLens; the owner is notified only after you consent.",
-            "เจ้าของขายเอง ส่งคำถามผ่าน PhuketLens เจ้าของจะได้รับแจ้งเมื่อคุณยินยอมเท่านั้น",
-          )}
-        </p>
-        <InquiryButton property={listing} />
-      </div>
-    );
-  return (
-    <div className="channel-box">
-      <p>
-        <Storefront size={18} />{" "}
-        {[listing.channel.name, listing.channel.agency].filter(Boolean).join(" · ") ||
-          tr("Listed by an agent", "ลงประกาศโดยนายหน้า")}
-      </p>
-      <p className="muted">
-        {tr(
-          "Contact the agent through PhuketLens. Your details go to the agent only after you consent.",
-          "ติดต่อนายหน้าผ่าน PhuketLens ข้อมูลของคุณจะส่งถึงนายหน้าเมื่อคุณยินยอมเท่านั้น",
-        )}
-      </p>
-      <InquiryButton property={listing} />
-    </div>
+    <span className="tag agent">{tr("Via " + kind, "ผ่าน" + kind)}</span>
   );
 }

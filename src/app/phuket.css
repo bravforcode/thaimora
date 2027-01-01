@@ -58,7 +58,7 @@
   border-radius: 6px;
   background: #fff7ee;
   color: #855025;
-  font-size: 12px;
+  font-size: 14px;
 }
 .zone-count {
   display: flex;
@@ -83,12 +83,12 @@
 }
 .zone-count span {
   color: var(--blue);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
 }
 .zone-island-label {
   color: var(--navy);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.18em;
   opacity: 0.5;
@@ -100,8 +100,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 2px solid #fff;
   border-radius: 50%;
@@ -116,11 +116,11 @@
 }
 .zone-pin:hover,
 .zone-pin:focus-visible {
-  scale: 1.1;
+  background: var(--navy);
 }
 .zone-pin.is-selected {
   background: var(--green);
-  scale: 1.15;
+  outline: 2px solid var(--navy);
 }
 .map-back {
   position: absolute;
@@ -130,7 +130,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   border: 0;
   border-radius: 8px;
@@ -202,7 +202,7 @@
 }
 .stats-card span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .cta-card p {
   margin: 0 0 12px;
@@ -224,13 +224,14 @@
   gap: 8px;
 }
 .chip {
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 6px 12px;
   border: 1px solid #cbd8df;
   border-radius: 999px;
   background: #fff;
   color: var(--navy);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -285,14 +286,14 @@
 }
 .listing-row-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .tag {
   display: inline-block;
   margin-top: 2px;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
 }
 .tag.owner {
@@ -387,7 +388,7 @@
   border: 1px solid var(--blue);
   border-radius: 8px;
   color: var(--blue);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -427,7 +428,7 @@
   margin: 0;
 }
 .small {
-  font-size: 12px;
+  font-size: 14px;
 }
 .button.ghost {
   background: #fff;
@@ -517,7 +518,7 @@
 }
 .kpi span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .kpi b {
   font-size: 22px;
@@ -529,7 +530,7 @@
   display: inline-block;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
 }
 .badge.pending {
@@ -668,3 +669,21 @@
     order: 3;
   }
 }
+
+.sample-photo { position: relative; flex-shrink: 0; align-self: flex-start; }
+.sample-photo small {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  color: white;
+  background: var(--navy);
+  padding: 2px 6px;
+  border-radius: 0 4px 0 6px;
+  font-size: 13px;
+}
+.zone-count { min-height: 44px; }
+.zone-map .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+.zone-pin[hidden], .zone-count[hidden] { display: none; }
+.zone-pin.group { font-weight: 700; background: var(--navy); }
+.home-panel button { scroll-margin-block: 12px; }
+.home-panel .tag.owner { color: #075e50; }

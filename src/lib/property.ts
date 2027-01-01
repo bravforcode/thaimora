@@ -368,9 +368,12 @@ export function priceLabel(
   currency: string = "THB",
   rates: Record<string, number> = { THB: 1 },
 ) {
+  const rate = rates?.[currency];
+  const convert = currency !== "THB" && currencies.some(c => c === currency) &&
+    Number.isFinite(rate) && rate > 0;
   return new Intl.NumberFormat(locale === "th" ? "th-TH" : "en-US", {
     style: "currency",
-    currency: rates[currency] > 0 ? currency : "THB",
+    currency: convert ? currency : "THB",
     maximumFractionDigits: 0,
-  }).format(p.priceTHB * (rates[currency] > 0 ? rates[currency] : 1));
+  }).format(p.priceTHB * (convert ? rate : 1));
 }

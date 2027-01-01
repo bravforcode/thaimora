@@ -13,12 +13,13 @@ export async function generateMetadata({
   const { slug } = await params;
   const p = snapshots().find((p) => p.slug === slug);
   if (!p) return {};
+  if (process.env.NEXT_PUBLIC_DATA_MODE !== "live")
+    return { title: p.title.en, description: p.description.en };
   return {
-    title: p.title.en,
-    description: p.description.en,
+    title: "Property details",
     alternates: {
-      canonical: `/property/${p.slug}/`,
-      languages: { en: `/property/${p.slug}/`, th: `/th/property/${p.slug}/` },
+      canonical: `/property/${slug}/`,
+      languages: { en: `/property/${slug}/`, th: `/th/property/${slug}/` },
     },
   };
 }
@@ -30,33 +31,5 @@ export default async function Page({
   const { slug } = await params;
   const p = snapshots().find((p) => p.slug === slug);
   if (!p) notFound();
-  return (
-    <>
-      <PropertyPage snapshot={p} />
-      {process.env.NEXT_PUBLIC_DATA_MODE === "live" && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "RealEstateListing",
-              name: p.title.en,
-              description: p.description.en,
-              url: `${process.env.NEXT_PUBLIC_SITE_URL}/property/${p.slug}/`,
-              datePosted: p.updatedAt,
-              about: {
-                "@type": "Place",
-                address: {
-                  "@type": "PostalAddress",
-                  addressLocality: p.zone,
-                  addressRegion: p.province,
-                  addressCountry: "TH",
-                },
-              },
-            }).replace(/</g, "\\u003c"),
-          }}
-        />
-      )}
-    </>
-  );
+  return <PropertyPage id={p.id} slug={slug} snapshot={process.env.NEXT_PUBLIC_DATA_MODE === "live" ? undefined : p} />;
 }

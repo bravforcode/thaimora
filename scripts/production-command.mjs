@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostingErrors } from '../supabase/functions/_shared/hosting.ts';
+import { configuredInquiryChannels } from '../supabase/functions/_shared/inquiry-config.ts';
+import { launchScope } from '../src/lib/launch-scope.ts';
 
 const root = resolve(import.meta.dirname, '..');
 export const site = "thaimora";
@@ -15,7 +17,7 @@ const required = [
 ];
 const siteRequired = site === 'thaimora'
   ? ['NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_HOSTNAMES',
-     'RESEND_API_KEY', 'INQUIRY_EMAIL_TO', 'INQUIRY_EMAIL_FROM', 'EMAIL_WORKER_SECRET']
+     'INQUIRY_CONSENT_MODE', 'CONTACT_DELIVERY_ENABLED', 'CONTACT_WORKER_SECRET']
   : ['API_BASE_URL', 'BOOKING_API_KEY', 'BOOKING_CREDENTIAL_AFFILIATE_ID',
      'BOOKING_SEARCH_ENDPOINT', 'BOOKING_ENDPOINT_VERIFIED_AT',
      'AGODA_API_KEY', 'AGODA_CREDENTIAL_AFFILIATE_ID',
@@ -32,18 +34,29 @@ function https(value) {
 }
 
 export function configurationErrors(env, deployment = false) {
-  const missing = [...required, ...siteRequired]
+  let scope = 'full', badScope = false;
+  try { scope = launchScope(env); } catch { badScope = true; }
+  // The guide is static: no database, API, inquiry form or route planning.
+  const full = scope === 'full';
+  const missing = (full ? [...required, ...siteRequired] : ['NEXT_PUBLIC_SITE_URL'])
     .filter(key => !env[key]?.trim()).map(key => 'missing:' + key);
+  if (badScope) missing.push('invalid_launch_scope');
   if (deployment && env.HOSTING_PROVIDER !== (deployment === true ? 'vercel' : deployment))
     missing.push('hosting_provider_target_mismatch');
   const mode = site === 'thaimora' ? 'NEXT_PUBLIC_DATA_MODE' : 'NEXT_PUBLIC_APP_MODE';
   if (env[mode] !== 'live') missing.push(mode + '=live');
-  for (const key of ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_API_URL', 'NEXT_PUBLIC_SITE_URL']) {
+  if (full && site === 'thaimora' && !configuredInquiryChannels(key => env[key] ?? '').length)
+    missing.push('assignment_delivery_unavailable');
+  for (const key of full ? ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_API_URL', 'NEXT_PUBLIC_SITE_URL'] : ['NEXT_PUBLIC_SITE_URL']) {
     if (!https(env[key])) missing.push('https:' + key);
   }
-  if (env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') !== env.SUPABASE_URL?.replace(/\/$/, ''))
+  if (full && env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') !== env.SUPABASE_URL?.replace(/\/$/, ''))
     missing.push('admin_database_mismatch');
-  try {
+  if (!full) {
+    const address = env.NEXT_PUBLIC_SITE_URL;
+    if (!URL.canParse(address) || new URL(address).origin !== address.replace(/\/$/, ''))
+      missing.push('invalid_site_or_api_origin');
+  } else try {
     const api = new URL(env.NEXT_PUBLIC_API_URL);
     const db = new URL(env.SUPABASE_URL);
     if (api.origin !== db.origin || api.pathname.replace(/\/$/, '') !== '/functions/v1/api')
@@ -65,8 +78,8 @@ export function configurationErrors(env, deployment = false) {
     if (env.NEXT_PUBLIC_SUPABASE_ANON_KEY && !env.NEXT_PUBLIC_SUPABASE_ANON_KEY.startsWith('sb_publishable_'))
       missing.push('public_key_is_not_publishable');
   }
-  if (env.GEOAPIFY_RIGHTS_CONFIRMED !== 'true') missing.push('GEOAPIFY_RIGHTS_CONFIRMED=true');
-  if (!env.NEXT_PUBLIC_MAP_STYLE_URL && !(site === 'thaimora' && env.NEXT_PUBLIC_ARCGIS_API_KEY))
+  if (full && env.GEOAPIFY_RIGHTS_CONFIRMED !== 'true') missing.push('GEOAPIFY_RIGHTS_CONFIRMED=true');
+  if (!env.NEXT_PUBLIC_MAP_STYLE_URL && !(full && site === 'thaimora' && env.NEXT_PUBLIC_ARCGIS_API_KEY))
     missing.push('production_map_configuration');
   if (env.NEXT_PUBLIC_MAP_STYLE_URL && !https(env.NEXT_PUBLIC_MAP_STYLE_URL))
     missing.push('https:NEXT_PUBLIC_MAP_STYLE_URL');

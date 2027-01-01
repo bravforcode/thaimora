@@ -2,7 +2,7 @@ import { Explorer } from "@/components/explorer";
 import { Suspense } from "react";
 import { snapshots } from "@/lib/snapshot";
 export const metadata = {
-  alternates: { canonical: "/explore/", languages: { en: "/explore/", th: "/th/explore/" } },
+  alternates: process.env.NEXT_PUBLIC_DATA_MODE !== "live" ? undefined : { canonical: "/explore/", languages: { en: "/explore/", th: "/th/explore/" } },
 };
 export default function Home() {
   return (
@@ -13,7 +13,7 @@ export default function Home() {
         </main>
       }
     >
-      <Explorer initialProperties={snapshots()} />
+      <Explorer initialProperties={process.env.NEXT_PUBLIC_DATA_MODE === "live" ? [] : snapshots()} />
     </Suspense>
   );
 }

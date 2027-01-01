@@ -1,5 +1,12 @@
+Deno.test('a legacy payload cannot authorize a delivery',async()=>{
+ let calls=0;
+ const result=await runContactDelivery({emailKey:'fixture',emailFrom:'site@example.invalid',lineToken:'',
+  rpc:rpcFake(name=>name==='contact_claim_batch_v2'?[{id,lease_token:lease}]:name==='contact_delivery_payload_v2'?{...payload,channel:'email',recipient:'old@example.invalid'}:true),
+  fetcher:fetchFake(()=>{calls++;return new Response('{}');})});
+ equal(calls,0);equal(result.sent,0);
+});
 import {ApiError} from '../../supabase/functions/_shared/domain.ts';
-import {contactMessage,contactRoute,contactWorkerSignature,handleLineEvents,lineSignature,runContactDelivery} from '../../supabase/functions/_shared/contact-relay.ts';
+import {inquiryChannels,inquiryArguments,contactMessage,contactRoute,contactWorkerSignature,handleLineEvents,lineSignature,runContactDelivery} from '../../supabase/functions/_shared/contact-relay.ts';
 import type {BrokerDb} from '../../supabase/functions/_shared/broker-api.ts';
 import type {ObjectValue} from '../../supabase/functions/_shared/broker-billing.ts';
 function equal(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw new Error('Mismatch '+JSON.stringify(a)+' vs '+JSON.stringify(b));}
@@ -15,27 +22,27 @@ Deno.test('LINE webhook signature binds exact raw body and rejects forged conten
 Deno.test('email exact recipient and visitor reply-to use plain text with stable outbox idempotency',async()=>{
  let request:ObjectValue={};const updates:unknown[]=[];
  const result=await runContactDelivery({emailKey:'fixture-email-key',emailFrom:'Site <site@example.invalid>',lineToken:'',
-  rpc:rpcFake((name,args)=>{if(name==='contact_claim_batch'){equal(args.p_channels,['email']);return [{id,lease_token:lease,channel:'email'}];}if(name==='contact_delivery_payload')return {...payload,channel:'email',recipient:'owner@example.invalid'};updates.push(args);return true;}),
+  rpc:rpcFake((name,args)=>{if(name==='contact_claim_batch_v2'){equal(args.p_channels,['email']);return [{id,lease_token:lease,channel:'email'}];}if(name==='contact_delivery_payload_v2')return {...payload,revision:lease,channel:'email',recipient:'owner@example.invalid'};updates.push(args);return true;}),
   fetcher:fetchFake((url,init)=>{equal(url,'https://api.resend.com/emails');const headers=new Headers(init?.headers);equal(headers.get('Idempotency-Key'),'contact-'+id);request=JSON.parse(String(init?.body));return new Response('{}',{status:200});})});
  equal(request.to,['owner@example.invalid']);equal(request.reply_to,'visitor@example.invalid');equal(request.text,contactMessage(payload));equal('html' in request,false);equal(result,{sent:1,failed:0,canceled:0});equal((updates[0] as ObjectValue).p_sent,true);
 });
 Deno.test('recipient opt-out, deletion, reassignment, consent or address change cancels without provider call',async()=>{
- let called=false;const result=await runContactDelivery({emailKey:'fixture',emailFrom:'site@example.invalid',lineToken:'',rpc:rpcFake(name=>name==='contact_claim_batch'?[{id,lease_token:lease}]:null),fetcher:fetchFake(()=>{called=true;throw new Error('Must not call provider');})});
+ let called=false;const result=await runContactDelivery({emailKey:'fixture',emailFrom:'site@example.invalid',lineToken:'',rpc:rpcFake(name=>name==='contact_claim_batch_v2'?[{id,lease_token:lease}]:null),fetcher:fetchFake(()=>{called=true;throw new Error('Must not call provider');})});
  equal(called,false);equal(result,{sent:0,failed:0,canceled:1});
 });
 Deno.test('LINE uses bound verified UID and UUID retry key; 409 needs accepted-request evidence',async()=>{
  for(const acceptedHeader of [false,true]){
-  const result=await runContactDelivery({emailKey:'',emailFrom:'',lineToken:'fixture-line-token',rpc:rpcFake(name=>name==='contact_claim_batch'?[{id,lease_token:lease,channel:'line'}]:name==='contact_delivery_payload'?{...payload,channel:'line',recipient:line}:true),
+  const result=await runContactDelivery({emailKey:'',emailFrom:'',lineToken:'fixture-line-token',rpc:rpcFake(name=>name==='contact_claim_batch_v2'?[{id,lease_token:lease,channel:'line'}]:name==='contact_delivery_payload_v2'?{...payload,revision:lease,channel:'line',recipient:line}:true),
    fetcher:fetchFake((url,init)=>{equal(url,'https://api.line.me/v2/bot/message/push');equal(new Headers(init?.headers).get('X-Line-Retry-Key'),id);equal(JSON.parse(String(init?.body)).to,line);return new Response('{}',{status:409,headers:acceptedHeader?{'x-line-accepted-request-id':'previous-accepted'}:{}});})});
   equal(result,acceptedHeader?{sent:1,failed:0,canceled:0}:{sent:0,failed:1,canceled:0});
  }
 });
 Deno.test('provider timeout keeps retryable fixed error and does not lose queued inquiry',async()=>{
- const states:ObjectValue[]=[];const result=await runContactDelivery({emailKey:'fixture',emailFrom:'site@example.invalid',lineToken:'',rpc:rpcFake((name,args)=>{if(name==='contact_claim_batch')return [{id,lease_token:lease}];if(name==='contact_delivery_payload')return {...payload,channel:'email',recipient:'owner@example.invalid'};states.push(args);return true;}),fetcher:fetchFake(()=>{throw new Error('secret-provider-message');})});
+ const states:ObjectValue[]=[];const result=await runContactDelivery({emailKey:'fixture',emailFrom:'site@example.invalid',lineToken:'',rpc:rpcFake((name,args)=>{if(name==='contact_claim_batch_v2')return [{id,lease_token:lease}];if(name==='contact_delivery_payload_v2')return {...payload,revision:lease,channel:'email',recipient:'owner@example.invalid'};states.push(args);return true;}),fetcher:fetchFake(()=>{throw new Error('secret-provider-message');})});
  equal(result,{sent:0,failed:1,canceled:0});equal(states[0],{p_id:id,p_token:lease,p_sent:false});
 });
 Deno.test('malformed or arbitrary LINE destination never reaches provider',async()=>{
- let called=false;const result=await runContactDelivery({emailKey:'',emailFrom:'',lineToken:'fixture',rpc:rpcFake(name=>name==='contact_claim_batch'?[{id,lease_token:lease}]:name==='contact_delivery_payload'?{...payload,channel:'line',recipient:'https://attacker.example.org'}:true),fetcher:fetchFake(()=>{called=true;return new Response('{}');})});equal(called,false);equal(result.failed,1);
+ let called=false;const result=await runContactDelivery({emailKey:'',emailFrom:'',lineToken:'fixture',rpc:rpcFake(name=>name==='contact_claim_batch_v2'?[{id,lease_token:lease}]:name==='contact_delivery_payload_v2'?{...payload,revision:lease,channel:'line',recipient:'https://attacker.example.org'}:true),fetcher:fetchFake(()=>{called=true;return new Response('{}');})});equal(called,false);equal(result.failed,1);
 });
 Deno.test('contact withdrawal and LINE unlink remain available without broker paid entitlement',async()=>{
  const calls:string[]=[];const db={rpc:(name:string)=>{calls.push(name);return Promise.resolve({data:{emailEnabled:false,lineEnabled:false,lineLinked:false},error:null});},auth:{getUser:()=>Promise.resolve({data:{user:{id,email:null,email_confirmed_at:null}},error:null})}} as unknown as BrokerDb;
@@ -70,4 +77,20 @@ Deno.test('scheduled contact signature is target-bound and expires; content toke
  equal(await contactWorkerSignature(headers,secret,target,Date.now()+61000),null);
  equal(await contactWorkerSignature(headers,secret,'https://yhavmtvzdtvqpylruzfa.supabase.co/functions/v1/deliver-contact'),null);
  headers.set('X-Contact-Signature',await signature(['content-sync-v1',stamp,id,target].join('\n'),secret,true));equal(await contactWorkerSignature(headers,secret,target),null);
+});
+Deno.test('inquiry requires explicit launch controls and configured provider',()=>{
+ const config:Record<string,string>={INQUIRY_CONSENT_MODE:'assignment-v2',CONTACT_DELIVERY_ENABLED:'true',CONTACT_WORKER_SECRET:'a'.repeat(64),TURNSTILE_SECRET_KEY:'fixture',TURNSTILE_HOSTNAMES:'example.invalid',RATE_LIMIT_SALT:'fixture',RESEND_API_KEY:'fixture',INQUIRY_EMAIL_FROM:'notify@example.invalid'};
+ equal(inquiryChannels(k=>config[k]??''),['email']);
+ for(const missing of Object.keys(config))equal(inquiryChannels(k=>k===missing?'':config[k]??''),[]);
+});
+Deno.test('both consents required, revision changes digest, browser destination ignored',async()=>{
+ const body={...payload,kind:'broker',consent:true,consentToShare:true,revision:lease,recipient:'other@example.invalid'};
+ for(const field of ['consent','consentToShare']){
+  let code='';
+  try{await inquiryArguments({...body,[field]:false},id);}catch(e){if(e instanceof ApiError)code=e.code;}
+  equal(code,'inquiry_contact_consent_required');
+ }
+ const first=await inquiryArguments(body,id),second=await inquiryArguments({...body,revision:id},id);
+ equal(first.p_revision,lease);equal(first.p_payload===second.p_payload,false);equal(first.p_key,second.p_key);
+ equal(JSON.stringify(first).includes(body.recipient),false);
 });

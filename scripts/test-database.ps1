@@ -29,7 +29,7 @@ try {
   Run-SqlFile (Join-Path $taskProjectRoot 'tests/integration/storage-bootstrap.sql')
   Get-ChildItem -LiteralPath (Join-Path $taskProjectRoot 'supabase/migrations') -Filter '*.sql' |
     Sort-Object Name | ForEach-Object { Run-SqlFile $_.FullName }
-  foreach ($taskTestFile in @('database.sql','pagination.sql','review.sql','storage.sql','trigger-acl.sql','managed-grants.sql')) {
+  foreach ($taskTestFile in @('database.sql','pagination.sql','review.sql','storage.sql','trigger-acl.sql','managed-grants.sql','broker-contact.sql','broker-owner.sql','contact-preferences-upsert.sql','broker-reports.sql')) {
     $taskSqlPath=Join-Path $taskProjectRoot "tests/integration/$taskTestFile"
     if (Test-Path -LiteralPath $taskSqlPath) { Run-SqlFile $taskSqlPath }
   }

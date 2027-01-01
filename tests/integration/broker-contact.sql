@@ -3,9 +3,32 @@ begin;
 do $$
 declare a uuid:='fefefefe-0000-4000-8000-000000000001';b uuid:='fefefefe-0000-4000-8000-000000000002';staff uuid:='fefefefe-0000-4000-8000-000000000003';
  property uuid;foreign_property uuid;iid uuid;claim jsonb;other_claim jsonb;state jsonb;result jsonb;task jsonb;line_id text:='U'||repeat('a',32);fields jsonb;
+ revision uuid;channels text[]:=array['email','line'];
+ legacy regprocedure;
+ active_rpc regprocedure;
 begin
+ foreach active_rpc in array array[
+  'public.inquiry_recipient_v2(uuid,text[])'::regprocedure,
+  'public.submit_inquiry_v2(uuid,text,text,text,text,text,text,uuid,text,boolean,boolean,text[])'::regprocedure,
+  'public.contact_claim_batch_v2(integer,text[])'::regprocedure,
+  'public.contact_delivery_payload_v2(uuid,uuid)'::regprocedure
+ ] loop
+  if not has_function_privilege('service_role',active_rpc,'EXECUTE')
+   or has_function_privilege('anon',active_rpc,'EXECUTE')
+   or has_function_privilege('authenticated',active_rpc,'EXECUTE')
+  then raise exception 'Incorrect assignment RPC privileges %',active_rpc;end if;
+ end loop;
+ foreach legacy in array array[
+  to_regprocedure('public.submit_inquiry(uuid,text,text,text,text,text,text)'),
+  to_regprocedure('public.submit_inquiry(uuid,text,text,text,text,text,text,boolean)'),
+  to_regprocedure('public.submit_contact_inquiry(uuid,text,text,text,text,text,text,boolean)'),
+  to_regprocedure('public.contact_claim_batch(integer,text[])'),
+  to_regprocedure('public.contact_delivery_payload(uuid,uuid)')
+ ] loop
+  if legacy is not null and has_function_privilege('service_role',legacy,'EXECUTE') then raise exception 'Legacy inquiry path still enabled %',legacy;end if;
+ end loop;
  if has_schema_privilege('anon','private','USAGE') or has_schema_privilege('authenticated','private','USAGE') then raise exception 'Private broker schema exposed';end if;
- if has_function_privilege('authenticated','public.broker_register(uuid,text,text,text,text)','EXECUTE')
+ if has_function_privilege('authenticated','public.broker_register(uuid,text,text,text,text,text)','EXECUTE')
  or has_function_privilege('anon','public.broker_context(uuid)','EXECUTE')
  or has_function_privilege('authenticated','public.contact_save_preferences(uuid,text,boolean,boolean,text)','EXECUTE') then raise exception 'Client may mutate broker state';end if;
  if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='private'
@@ -80,6 +103,30 @@ begin
  if not public.contact_apply_line_event('correct-line-link','accountLink',line_id,repeat('2',64),true) then raise exception 'Verified accountLink failed';end if;
  if public.contact_apply_line_event('correct-line-link','accountLink',line_id,repeat('2',64),true) then raise exception 'LINE signed event replay accepted';end if;
  perform public.contact_save_preferences(a,'broker-a@example.invalid',true,true,'contact-relay-v1');
+ update private.contact_config set delivery_enabled=true where singleton;
+ revision:=(public.inquiry_recipient_v2(property,channels)->>'revision')::uuid;
+ if revision is null then raise exception 'Verified recipient unavailable';end if;
+ perform public.admin_assign_contact(staff,property,b);
+ perform public.admin_assign_contact(staff,property,a);
+ begin
+  perform public.submit_inquiry_v2(property,'Synthetic visitor','visitor@example.invalid','TH','Please send details.','old-key-v2','old-payload',revision,'broker',true,true,channels);
+  raise exception 'Stale consent accepted';
+ exception when raise_exception then if sqlerrm<>'Recipient changed' then raise;end if;end;
+ revision:=(public.inquiry_recipient_v2(property,channels)->>'revision')::uuid;
+ result:=public.submit_inquiry_v2(property,'Synthetic visitor','visitor@example.invalid','TH','Please send details.','new-key-v2','new-payload',revision,'broker',true,true,channels);
+ iid:=(result->>'id')::uuid;
+ result:=public.submit_inquiry_v2(property,'Synthetic visitor','visitor@example.invalid','TH','Please send details.','new-key-v2','new-payload',revision,'broker',true,true,channels);
+ if (result->>'duplicate')::boolean is distinct from true or (result->>'id')::uuid is distinct from iid
+ or (select count(*) from private.contact_outbox where inquiry_id=iid)<>1 or exists(select 1 from public.email_outbox where inquiry_id=iid)
+ then raise exception 'Duplicate or unbound notification';end if;
+ perform public.contact_claim_batch_v2(5,channels);
+ select to_jsonb(o) into task from private.contact_outbox o where inquiry_id=iid;
+ if public.contact_delivery_payload_v2((task->>'id')::uuid,(task->>'lease_token')::uuid)->>'recipient' is distinct from 'broker-a@example.invalid'
+ then raise exception 'Authorized revision missing';end if;
+ perform public.admin_assign_contact(staff,property,a);
+ if public.contact_delivery_payload_v2((task->>'id')::uuid,(task->>'lease_token')::uuid) is not null
+ then raise exception 'Reassigned revision delivered';end if;
+ update private.contact_config set delivery_enabled=false where singleton;
  result:=public.submit_contact_inquiry(property,'Customer fixture','visitor@example.invalid','TH','Please contact me about this exact property.','broker-contact-fixture-key-2','broker-contact-fixture-payload-2',true);
  iid:=(result->>'id')::uuid;
  if (select count(*) from private.contact_outbox where inquiry_id=iid)<>2 then raise exception 'Exact recipient/channel outbox missing';end if;

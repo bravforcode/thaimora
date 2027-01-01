@@ -3,7 +3,7 @@ import {
   publicSnapshot,
   type PublicProperty,
 } from "./property";
-export function parseCSV(input: string): string[][] {
+export function parseCSV(input: string, keepBlank = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [],
     cell = "",
@@ -21,14 +21,14 @@ export function parseCSV(input: string): string[][] {
     } else if ((c === "\n" || c === "\r") && !quoted) {
       if (c === "\r" && input[i + 1] === "\n") i++;
       row.push(cell);
-      if (row.some(Boolean)) rows.push(row);
+      if (keepBlank || row.some(Boolean)) rows.push(row);
       row = [];
       cell = "";
     } else cell += c;
   }
   if (quoted) throw new Error("Unclosed quoted CSV field.");
   row.push(cell);
-  if (row.some(Boolean)) rows.push(row);
+  if (keepBlank || row.some(Boolean)) rows.push(row);
   return rows;
 }
 export function parseImportRows(

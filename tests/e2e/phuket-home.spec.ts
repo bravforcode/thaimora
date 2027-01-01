@@ -1,10 +1,12 @@
 import { test, expect } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: "Reject optional", exact: true })
-    .click();
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const reject = page.getByRole("button", { name: "Reject optional", exact: true });
+  await expect(reject).toBeVisible({ timeout: 15000 });
+  await reject.click();
+  await expect(reject).toBeHidden();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("thaimora-consent"))).toBe("rejected");
 });
 
 test("choosing a zone lists its homes, and a listing shows owner or agent details", async ({
@@ -73,26 +75,29 @@ test("agent publishes a listing that shows on the home zone map", async ({
   await expect(row.locator(".tag.agent")).toBeVisible();
 });
 
-test("owner passport demo accepts a JPG and rejects a text file", async ({
-  page,
-}) => {
+test("demo does not request identity documents or contact details", async ({ page }) => {
   await page.goto("/dashboard/");
+  await expect(page.locator("input[autocomplete=name]")).toHaveCount(0);
   await page.getByRole("radio", { name: /Property owner/ }).click();
   await page.getByRole("button", { name: "Continue to dashboard", exact: true }).click();
-  const input = page.getByLabel("Passport or ID file");
-  await input.setInputFiles({
-    name: "notes.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("not an identity document"),
-  });
-  await expect(page.getByText("Use a JPG, PNG or PDF file.")).toBeVisible();
-  await input.setInputFiles({
-    name: "passport.jpg",
-    mimeType: "image/jpeg",
-    buffer: Buffer.from("demo image bytes"),
-  });
-  await expect(page.getByText("Use a JPG, PNG or PDF file.")).toHaveCount(0);
-  await expect(page.getByText("Demo upload received, not verified")).toBeVisible();
-  await page.reload();
-  await expect(page.getByText("Demo upload received, not verified")).toBeVisible();
+  await expect(page.locator("input[type=file]")).toHaveCount(0);
+});
+
+test("Bang Tao survives Back, reload and selection changes", async ({page}) => {
+  await page.locator(".zone-row", { hasText: "Bang Tao" }).click();
+  await page.getByRole("button", { name: "For sale", exact: true }).click();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("button", { name: "For rent", exact: true }).click();
+  const row = page.locator(".listing-row", {hasText: "Coastal view residence"});
+  await row.click();
+  await page.route("**/property/**/__next*.txt*", route => route.abort());
+  await page.getByRole("link", { name: "Full property page" }).click();
+  await page.waitForURL("**/property/condo-bang-tao-2/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { level: 1, name: "Coastal view residence · Bang Tao" })).toBeVisible();
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Back to list")).toBeVisible();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByText("Back to list").click();
+  await expect(row).toBeFocused();
+  await expect(page).toHaveURL(/zone=bang-tao&transaction=rent$/);
 });

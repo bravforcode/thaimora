@@ -31,10 +31,7 @@ type PriceOf = (p: Pick<PublicProperty, "priceTHB" | "transaction">) => string;
 const SESSION_KEY = "phuketlens.demo.session";
 const MEMBERSHIP_KEY = "phuketlens.demo.membership";
 const DRAFTS_KEY = "phuketlens.demo.drafts";
-const IDENTITY_KEY = "phuketlens.demo.identity";
 const AGENT_PRICE_USD = 25;
-const ID_TYPES = ["image/jpeg", "image/png", "application/pdf"];
-const ID_MAX_BYTES = 5 * 1024 * 1024;
 
 const types = ["villa", "condo", "house", "townhouse", "land"] as const;
 
@@ -52,23 +49,20 @@ export function PhuketDashboard({ listings }: { listings: HomeListing[] }) {
   const [ready, setReady] = useState(false),
     [session, setSession] = useState<Session | null>(null),
     [membership, setMembership] = useState(false),
-    [drafts, setDrafts] = useState<Draft[]>([]),
-    [identity, setIdentity] = useState(false);
+    [drafts, setDrafts] = useState<Draft[]>([]);
   const { items: published, publish } = usePublished();
 
   useEffect(() => {
     setSession(readStore<Session | null>(SESSION_KEY, null));
     setMembership(readStore<boolean>(MEMBERSHIP_KEY, false));
     setDrafts(readStore<Draft[]>(DRAFTS_KEY, []));
-    setIdentity(readStore<boolean>(IDENTITY_KEY, false));
     setReady(true);
   }, []);
 
-  const signIn = (role: Role, name: string) => {
+  const signIn = (role: Role) => {
     const next: Session = {
       role,
       name:
-        name.trim() ||
         (role === "owner" ? tr("Owner", "เจ้าของ") : tr("Agent", "นายหน้า")),
     };
     setSession(next);
@@ -87,11 +81,6 @@ export function PhuketDashboard({ listings }: { listings: HomeListing[] }) {
     const next = [{ ...draft, id: `draft-${Date.now()}` }, ...drafts];
     setDrafts(next);
     writeStore(DRAFTS_KEY, next);
-  };
-  // Only the fact that a file was received is kept; the file itself is never stored.
-  const markIdentity = (received: boolean) => {
-    setIdentity(received);
-    writeStore(IDENTITY_KEY, received);
   };
 
   const priceOf: PriceOf = (p) =>
@@ -121,8 +110,8 @@ export function PhuketDashboard({ listings }: { listings: HomeListing[] }) {
           </h1>
           <p className="muted">
             {tr(
-              "No account is created and no payment is taken in this preview. Data stays in this browser.",
-              "ตัวอย่างนี้ไม่สร้างบัญชีและไม่รับชำระเงิน ข้อมูลเก็บไว้ในเบราว์เซอร์นี้เท่านั้น",
+              "Use sample data only. This demo creates no accounts and takes no payments.",
+              "ใช้ข้อมูลจำลองเท่านั้น ตัวอย่างนี้ไม่สร้างบัญชีและไม่รับชำระเงิน",
             )}
           </p>
         </div>
@@ -142,8 +131,6 @@ export function PhuketDashboard({ listings }: { listings: HomeListing[] }) {
           name={session.name}
           drafts={drafts}
           listings={listings}
-          identity={identity}
-          onIdentity={markIdentity}
           onDraft={addDraft}
           priceOf={priceOf}
         />
@@ -166,11 +153,10 @@ export function PhuketDashboard({ listings }: { listings: HomeListing[] }) {
 function SignIn({
   onSignIn,
 }: {
-  onSignIn: (role: Role, name: string) => void;
+  onSignIn: (role: Role) => void;
 }) {
   const { tr } = useSettings();
-  const [role, setRole] = useState<Role>("owner"),
-    [name, setName] = useState("");
+  const [role, setRole] = useState<Role>("owner");
   return (
     <section className="signin-grid" aria-label={tr("Choose an account type", "เลือกประเภทบัญชี")}>
       <div className="role-cards" role="radiogroup" aria-label={tr("Account type", "ประเภทบัญชี")}>
@@ -211,18 +197,9 @@ function SignIn({
         className="panel-card signin-form"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          onSignIn(role, name);
+          onSignIn(role);
         }}
       >
-        <label>
-          {tr("Name or company (optional)", "ชื่อหรือชื่อบริษัท (ไม่บังคับ)")}
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            autoComplete="name"
-            maxLength={80}
-          />
-        </label>
         <button type="submit" className="button primary">
           {tr("Continue to dashboard", "ไปยังแดชบอร์ด")}
         </button>
@@ -408,65 +385,6 @@ function ListingForm({
   );
 }
 
-function IdentityCheck({
-  received,
-  onReceived,
-}: {
-  received: boolean;
-  onReceived: (received: boolean) => void;
-}) {
-  const { tr } = useSettings();
-  const [problem, setProblem] = useState<"type" | "size" | null>(null);
-  return (
-    <>
-      <p>
-        {received
-          ? tr(
-              "Demo upload received, not verified. This preview checks the file type and size on this device only. Nothing is uploaded or stored.",
-              "รับไฟล์ตัวอย่างแล้ว ยังไม่ยืนยัน ตัวอย่างนี้ตรวจชนิดและขนาดไฟล์บนเครื่องของคุณเท่านั้น ไม่มีการอัปโหลดหรือเก็บไฟล์",
-            )
-          : tr(
-              "Upload a passport or ID photo (JPG, PNG or PDF, up to 5 MB). This preview checks the file on this device only. Nothing is uploaded or stored.",
-              "อัปโหลดรูปหนังสือเดินทางหรือบัตรประชาชน (JPG, PNG หรือ PDF ไม่เกิน 5 MB) ตัวอย่างนี้ตรวจไฟล์บนเครื่องของคุณเท่านั้น ไม่มีการอัปโหลดหรือเก็บไฟล์",
-            )}
-      </p>
-      <input
-        type="file"
-        accept={ID_TYPES.join(",")}
-        aria-label={tr("Passport or ID file", "ไฟล์หนังสือเดินทางหรือบัตรประชาชน")}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          if (!ID_TYPES.includes(file.type)) {
-            setProblem("type");
-            return;
-          }
-          if (file.size > ID_MAX_BYTES) {
-            setProblem("size");
-            return;
-          }
-          setProblem(null);
-          onReceived(true);
-        }}
-      />
-      {problem && (
-        <p className="error-text">
-          {problem === "type"
-            ? tr("Use a JPG, PNG or PDF file.", "ใช้ไฟล์ JPG, PNG หรือ PDF")
-            : tr("This file is larger than 5 MB.", "ไฟล์นี้ใหญ่กว่า 5 MB")}
-        </p>
-      )}
-      <p>
-        <span className="badge pending">
-          {received
-            ? tr("Demo received", "รับไฟล์ตัวอย่างแล้ว")
-            : tr("Pending", "รอตรวจ")}
-        </span>
-      </p>
-    </>
-  );
-}
-
 function DraftList({
   drafts,
   priceOf,
@@ -538,16 +456,12 @@ function OwnerView({
   name,
   drafts,
   listings,
-  identity,
-  onIdentity,
   onDraft,
   priceOf,
 }: {
   name: string;
   drafts: Draft[];
   listings: HomeListing[];
-  identity: boolean;
-  onIdentity: (received: boolean) => void;
   onDraft: (d: ListingInput) => void;
   priceOf: PriceOf;
 }) {
@@ -570,10 +484,6 @@ function OwnerView({
         </div>
       </section>
 
-      <section className="panel-card">
-        <h2>{tr("Identity check", "ยืนยันตัวตน")}</h2>
-        <IdentityCheck received={identity} onReceived={onIdentity} />
-      </section>
 
       <section className="panel-card wide-card">
         <h2>{tr("List a property yourself", "ลงประกาศทรัพย์สินเอง")}</h2>

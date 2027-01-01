@@ -149,7 +149,8 @@ export function Admin({
     > | null>(null),
     [rawCSV, setRawCSV] = useState(""),
     [filter, setFilter] = useState(""),
-    [stats, setStats] = useState<DailyStats[]>([]);
+    [stats, setStats] = useState<DailyStats[]>([]),
+    [truncated, setTruncated] = useState(false);
   const [duplicatePolicy, setDuplicatePolicy] =
       useState<DuplicatePolicy>("skip"),
     [importDone, setImportDone] = useState(false);
@@ -199,9 +200,7 @@ export function Admin({
               JSON.stringify(initialProperties),
           ),
         );
-        setInquiries(
-          JSON.parse(localStorage.getItem("thaimora-inquiries") || "[]"),
-        );
+        setInquiries([]);
       } catch {
         setRows(initialProperties);
       }
@@ -211,8 +210,12 @@ export function Admin({
     if (!liveMode || !token) return;
     setBusy(true);
     Promise.all([
-      api<{ items: AdminRecord[] }>("/v1/admin/properties", {}, token),
-      api<{ items: Record<string, unknown>[] }>(
+      api<{ items: AdminRecord[]; truncated?: boolean }>(
+        "/v1/admin/properties",
+        {},
+        token,
+      ),
+      api<{ items: Record<string, unknown>[]; truncated?: boolean }>(
         "/v1/admin/inquiries",
         {},
         token,
@@ -230,6 +233,7 @@ export function Admin({
         setRows(p.items.map((p) => propertySchema.parse(p)));
         setInquiries(i.items.map(normalizeInquiry));
         setStats(s.items);
+        setTruncated(p.truncated === true || i.truncated === true);
       })
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
@@ -573,6 +577,91 @@ export function Admin({
     [images[i], images[i + offset]] = [images[i + offset], images[i]];
     change("images", images);
   }
+  async function login(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      if (
+        !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+        !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+      )
+        throw new Error(
+          tr(
+            "Staff authentication is not configured.",
+            "ยังไม่ได้ตั้งค่าการยืนยันตัวตนเจ้าหน้าที่",
+          ),
+        );
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token?grant_type=password`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+          },
+          body: JSON.stringify(fields),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.msg || result.message || "Sign-in failed");
+      setToken(result.access_token);
+      sessionStorage.setItem("thaimora-staff-token", result.access_token);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sign-in failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (liveMode && !token)
+    return (
+      <main id="main" className="admin-login">
+        <h1>{tr("Welcome back.", "ยินดีต้อนรับกลับ")}</h1>
+        <p>
+          {tr(
+            "Sign in with your client-owned staff account.",
+            "ลงชื่อเข้าใช้บัญชีเจ้าหน้าที่ของลูกค้า",
+          )}
+        </p>
+        <form onSubmit={login}>
+          <label>
+            {tr("Email", "อีเมล")}
+            <input name="email" type="email" required autoComplete="username" />
+          </label>
+          <label>
+            {tr("Password", "รหัสผ่าน")}
+            <input
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+            />
+          </label>
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="button wide" disabled={busy}>
+            {busy
+              ? tr("Signing in…", "กำลังลงชื่อ…")
+              : tr("Sign in", "ลงชื่อเข้าใช้")}
+          </button>
+        </form>
+        <div style={{ marginTop: "16px", textAlign: "center" }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setToken("preview-staff-token")}
+          >
+            {tr("Preview property desk (demo)", "ทดลองใช้โต๊ะจัดการ (ตัวอย่าง)")}
+          </button>
+        </div>
+      </main>
+    );
   return (
     <main id="main" className="admin-page">
       <div className="admin-heading">
@@ -601,11 +690,19 @@ export function Admin({
           </span>
         )}
       </div>
+      {truncated && (
+        <p className="notice" role="status">
+          {tr(
+            "Showing the first 1,000 records. Filter the list to find the rest.",
+            "แสดง 1,000 รายการแรก ใช้ตัวกรองเพื่อค้นหารายการที่เหลือ",
+          )}
+        </p>
+      )}
       {!liveMode && (
         <p className="notice">
           {tr(
-            "Preview management on this browser only. Listings and inquiries persist locally; no server is connected.",
-            "จัดการตัวอย่างในเบราว์เซอร์นี้เท่านั้น รายการและคำถามเก็บในอุปกรณ์ ไม่ได้เชื่อมต่อเซิร์ฟเวอร์",
+            "Use sample data only. Never enter personal information. Edits stay in this browser.",
+            "ใช้ข้อมูลจำลองเท่านั้น ห้ามกรอกข้อมูลส่วนบุคคล การแก้ไขจะบันทึกในเบราว์เซอร์นี้",
           )}
         </p>
       )}
@@ -617,8 +714,8 @@ export function Admin({
         </div>
         <div>
           <ChartBar size={25} />
-          <span>{tr("Available", "พร้อมใช้งาน")}</span>
-          <strong>{rows.filter((r) => r.status === "available").length}</strong>
+          <span>{liveMode ? tr("Available", "พร้อมใช้งาน") : tr("Rental samples", "ตัวอย่างให้เช่า")}</span>
+          <strong>{rows.filter((r) => liveMode ? r.status === "available" : r.transaction === "rent").length}</strong>
         </div>
         <div>
           <ChatCircle size={25} />
@@ -724,8 +821,7 @@ export function Admin({
       >
         {[
           ["properties", "Listings", "รายการ"],
-          ["inquiries", "Inquiries", "คำถาม"],
-          ["imports", "Import & export", "นำเข้าและส่งออก"],
+          ...(liveMode ? [["inquiries", "Inquiries", "คำถาม"], ["imports", "Import & export", "นำเข้าและส่งออก"]] : []),
           ...(liveMode ? [["content-updates", "Content updates", "อัปเดตเนื้อหา"]] : []),
           ...(liveMode ? [["brokers", "Brokers & contacts", "นายหน้าและผู้รับคำถาม"]] : []),
         ].map(([id, en, th]) => (
@@ -811,7 +907,7 @@ export function Admin({
                       </td>
                       <td>{p.priceTHB.toLocaleString()}</td>
                       <td>
-                        <span className="status-pill">{p.status}</span>
+                        <span className="status-pill">{liveMode ? p.status : tr("Sample listing", "ประกาศตัวอย่าง")}</span>
                       </td>
                       <td>
                         {p.expiresAt
@@ -912,7 +1008,7 @@ export function Admin({
           )}
         </>
       )}
-      {tab === "imports" && (
+      {liveMode && tab === "imports" && (
         <section className="import-panel">
           <h2>
             {tr(
@@ -1155,7 +1251,7 @@ export function Admin({
                     ],
                     ["status", ["available", "sold", "rented"]],
                   ] as const
-                ).map(([key, values]) => (
+                ).filter(([key]) => liveMode || key !== "status").map(([key, values]) => (
                   <label key={key}>
                     {key}
                     <select
@@ -1270,6 +1366,7 @@ export function Admin({
                   "แกลเลอรี · จัดลำดับภาพด้วยปุ่ม",
                 )}
               </h3>
+              {liveMode && <>
               <fieldset className="protected-settings">
                 <label>
                   {tr("Listing source URL", "URL แหล่งที่มารายการ")}
@@ -1644,6 +1741,7 @@ export function Admin({
                   "ภาพที่อัปโหลดจะถอดรหัสและสร้าง JPEG ใหม่เพื่อลบข้อมูลต้นฉบับรวมถึง EXIF อัปโหลดเฉพาะภาพที่ได้รับอนุญาต",
                 )}
               </p>
+              </>}
               {error && (
                 <p role="alert" className="notice error">
                   {error}

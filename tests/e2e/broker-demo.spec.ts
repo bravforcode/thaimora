@@ -21,7 +21,7 @@ test("broker dashboard runs as a labeled demo without an account", async ({
     page.getByRole("button", { name: "Create account", exact: true }),
   ).toHaveCount(0);
 });
-test("preview inquiry from this device appears on the demo dashboard", async ({
+test("legacy private inquiries stay hidden on the demo dashboard", async ({
   page,
 }) => {
   await page.goto("/broker/dashboard/");
@@ -44,9 +44,5 @@ test("preview inquiry from this device appears on the demo dashboard", async ({
     ),
   );
   await page.reload();
-  await expect(page.locator(".broker-leads article")).toHaveCount(1);
-  await expect(
-    page.getByRole("heading", { name: "Demo Visitor", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("Inquiries on this device")).toBeVisible();
+  await expect(page.getByText("Demo Visitor")).toHaveCount(0);
 });

@@ -1,6 +1,18 @@
 import {describe,it,expect} from 'vitest';
-import {unsafeExport,privateData} from '../../scripts/lib/export-safety';
+import {unsafeExport,privateData,serverSecrets} from '../../scripts/lib/export-safety';
+import {capRows} from '../../supabase/functions/_shared/admin-input.ts';
+describe('admin list caps',()=>{
+ it('reports truncation instead of silently dropping rows',()=>{
+  expect(capRows([1,2,3],2)).toEqual({rows:[1,2],truncated:true});
+  expect(capRows([1,2],2)).toEqual({rows:[1,2],truncated:false});
+ });
+});
 describe('production data versus administrator schema',()=>{
+ it.each(['CONTACT_WORKER_SECRET','LINE_CHANNEL_ACCESS_TOKEN','RATE_LIMIT_SALT','LINE_CHANNEL_SECRET'])('blocks a leaked %s in exported pages',key=>{
+  const values=serverSecrets({[key]:'synthetic-private-value',NEXT_PUBLIC_SITE_URL:'https://public.example'});
+  expect(unsafeExport('index.html','<p>synthetic-private-value</p>',values)).toBe(true);
+  expect(unsafeExport('index.html','<p>https://public.example</p>',values)).toBe(false);
+ });
  it('allows legitimate compiled admin fields but rejects private exported data',()=>{
   expect(unsafeExport('admin.js','JSON.stringify({ownership_evidence:value,exact_publication_consent:true,consent_evidence:input})')).toBe(false);
   expect(unsafeExport('catalog.json','{"properties":[{"privateLocation":{"lat":7.912345,"lng":98.312345}}]}')).toBe(true);

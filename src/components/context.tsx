@@ -19,6 +19,7 @@ type Settings = {
   setUnit: (v: "sqm" | "sqft") => void;
   favorites: string[];
   measurementConsent: boolean;
+  openCookies: () => void;
   toggleFavorite: (id: string) => void;
   tr: (en: string, th: string) => string;
 };
@@ -30,6 +31,7 @@ export function useSettings() {
 }
 export function LocaleLink({
   href,
+  prefetch = false,
   ...props
 }: React.ComponentProps<typeof NextLink>) {
   const { locale } = useSettings();
@@ -41,16 +43,24 @@ export function LocaleLink({
     locale === "th"
       ? `/th${href}`
       : href;
-  if(typeof localized === "string" && /^\/(?:th\/)?broker(?:\/|$)/.test(localized))
-    return <a href={localized} {...(props as React.AnchorHTMLAttributes<HTMLAnchorElement>)} />;
-  return <NextLink href={localized} {...props} />;
+  if (
+    typeof localized === "string" &&
+    /^\/(?:th\/)?(broker|owner|admin|property)(?:\/|$)/.test(localized)
+  )
+    return (
+      <a
+        href={localized}
+        {...(props as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+      />
+    );
+  return <NextLink href={localized} prefetch={prefetch} {...props} />;
 }
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const path = usePathname(),
     router = useRouter(),
     routeLocale: Locale =
       path.startsWith("/th/") || path === "/th" ? "th" : "en";
-  const accountRoute = /^\/(?:th\/)?broker(?:\/|$)/.test(path);
+  const accountRoute = /^\/(?:th\/)?(broker|owner|dashboard|admin)(?:\/|$)/.test(path);
   const [locale, setLocaleState] = useState<Locale>(routeLocale),
     [currency, setCurrencyState] = useState("THB"),
     [unit, setUnitState] = useState<"sqm" | "sqft">("sqm"),
@@ -138,15 +148,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         unit,
         setUnit,
         favorites,
+        openCookies: () => setCookiesOpen(true),
         measurementConsent: consent === "accepted" && !accountRoute,
         toggleFavorite,
         tr: (en, th) => (locale === "th" ? th : en),
       }}
     >
       {children}
-      <button className="cookie-settings" onClick={() => setCookiesOpen(true)}>
-        {locale === "th" ? "คุกกี้" : "Cookie settings"}
-      </button>
       {cookiesOpen && (
         <aside
           className="cookie-banner"
@@ -177,7 +185,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           </button>
         </aside>
       )}
-      {consent === "accepted" && !accountRoute && process.env.NEXT_PUBLIC_GA4_ID && (
+      {process.env.NEXT_PUBLIC_DATA_MODE === "live" && consent === "accepted" && !accountRoute && process.env.NEXT_PUBLIC_GA4_ID && (
         <>
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA4_ID}`}

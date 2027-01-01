@@ -12,6 +12,29 @@ GEOAPIFY_API_KEY and GEOAPIFY_RIGHTS_CONFIRMED=true are server configuration for
 
 Server/provider secrets belong in Supabase's private function environment. The local build environment uses the service role for sanitized export and post-build database validation; Next exposes only intentionally public NEXT_PUBLIC_* values. Revoke accidental exposure rather than deleting a warning or disabling a scan.
 
+## Launch scope
+
+`NEXT_PUBLIC_LAUNCH_SCOPE` chooses what the live site contains. Empty means `full`. Any value other than `guide` or `full`, including one with a space, blocks the launch.
+
+- `full`: the property site, with every check described in this runbook.
+- `guide`: the Phuket area guide in English and Thai, plus the approved privacy and terms pages. It has no listings, forms, accounts, database or API, so the gate does not ask for Supabase, CORS, Geoapify, Turnstile, inquiry delivery or a listing snapshot. Listing, owner, broker, dashboard and admin pages are not built.
+
+The guide still requires a real HTTPS `NEXT_PUBLIC_SITE_URL` without a path, `NEXT_PUBLIC_MAP_STYLE_URL`, `HOSTING_PROVIDER`, approved text at `THAIMORA_LEGAL_PATH`, and every flag in `scripts/launch-evidence.json`. An ArcGIS key does not count, because the guide map does not use it.
+
+Use `https://tiles.openfreemap.org/styles/liberty` for the map style. OpenFreeMap needs no key and gives no uptime guarantee. The Content-Security-Policy allows only the host in the style URL, so check the map again after choosing a style that loads tiles from another host.
+
+After the build, `launch-gate.ts` checks the files in `out/`. It blocks a page outside the guide, a missing page, sample data, server secrets or missing security headers.
+
+To test the finished export with synthetic values on this computer, build with `NEXT_PUBLIC_SITE_URL=https://guide.example.net` and legal text that contains the phrases in `tests/guide/live-guide.spec.ts`, then run `npx playwright test --config tests/guide/playwright.config.ts`. It serves `out/` with Wrangler, including `_headers`, and needs no Cloudflare login.
+
+The Vercel workflow still exports the listing catalog from the database first, so use Cloudflare Pages for a guide launch.
+
+## Checking the client's listing sheet
+
+In guide scope the check after the build also blocks a site that search engines cannot use: a noindex mark on a guide page or header, a robots.txt that disallows everything, or a sitemap without the real origin.
+
+`npm run check:listings -- <file.csv> [outDir]` reads a CSV with the staff import columns and lists every row that needs fixing: missing text, rights or ownership evidence, a location outside Phuket, an unknown area, a repeated slug, or a photo copied from a listing site or Google. It writes `listings-import.csv` for the staff import screen only when every row passes. It publishes nothing and does not touch the database. Keep the file private, because it contains evidence links.
+
 ## Build and launch commands
 
 Run from this repository:
@@ -50,6 +73,8 @@ The frontend is static; inquiry and email-worker endpoints run in the selected S
 ## Optional Cloudflare Pages
 
 wrangler.jsonc is the Pages configuration: pages_build_output_dir='./out', pinned compatibility_date=2026-10-03. Wrangler is pinned to 4.147.0 in package-lock.json. This is static Next export, not a Next server/Workers adapter.
+
+Live builds write `out/_headers` from the security headers in `vercel.json`. In `guide` scope the Content-Security-Policy is narrower. Addresses on `pages.dev` are marked noindex unless the site's own address is there. There is no `functions/` folder, so every request is static and `_routes.json` is not needed.
 
 Use an existing client-owned Free Pages project. Set CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_PROJECT_NAME and CLOUDFLARE_PRODUCTION_BRANCH to its actual settings. The branch must match the project's configured production branch; the current Git feature branch is never silently treated as production. Authenticate the authorized account through Wrangler OAuth or a scoped token. The deployment command does not create accounts, change plans, add cards or request login.
 

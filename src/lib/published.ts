@@ -82,6 +82,7 @@ export function toHomeListing(p: PublishedListing, index: number): HomeListing {
 export function usePublished() {
   const [items, setItems] = useState<PublishedListing[]>([]);
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_DATA_MODE === "live") return;
     setItems(readPublished(readStore<unknown>(PUBLISHED_KEY, [])));
   }, []);
   const publish = (input: PublishInput) => {

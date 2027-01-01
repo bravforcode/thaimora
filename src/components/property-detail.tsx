@@ -22,9 +22,8 @@ import {
 } from "@phosphor-icons/react";
 import { useSettings } from "./context";
 import { type PublicProperty, priceLabel } from "@/lib/property";
-import { previewFX } from "@/lib/preview";
 import { liveMode, recordMeasurement } from "@/lib/api";
-import { InquiryButton } from "./inquiry";
+import { InquiryStatus } from "./inquiry";
 import { nearbyPOIs, previewPOIs, type POI } from "@/lib/pois";
 import { SourceNotes } from "./source-notes";
 import { distanceKm } from "@/lib/property";
@@ -41,14 +40,14 @@ export function PropertyDetail({
   property: p,
   compact = false,
   onClose,
-  rates = previewFX.rates,
-  fxDate = previewFX.date,
+  rates,
+  fxDate,
 }: {
   property: PublicProperty;
   compact?: boolean;
   onClose?: () => void;
-  rates?: Record<string, number>;
-  fxDate?: string;
+  rates: Record<string, number>;
+  fxDate: string;
 }) {
   const {
     locale,
@@ -166,7 +165,7 @@ export function PropertyDetail({
         <div className="detail-topline">
           <span className="availability">
             <span />
-            {name(p.status)}
+            {liveMode ? name(p.status) : tr("Sample listing", "ประกาศตัวอย่าง")}
           </span>
           <div>
             <button
@@ -189,7 +188,7 @@ export function PropertyDetail({
             </button>
           </div>
         </div>
-        <h2>{p.title[locale]}</h2>
+        {compact ? <h2>{p.title[locale]}</h2> : <h1>{p.title[locale]}</h1>}
         <p className="detail-location">
           <MapPin size={17} />
           {p.zone}, {p.province}, {tr("Thailand", "ประเทศไทย")}
@@ -200,14 +199,14 @@ export function PropertyDetail({
             <small>{tr("/ month", "/ เดือน")}</small>
           )}
         </div>
-        {currency !== "THB" && (
+        {currency !== "THB" && Number.isFinite(rates?.[currency]) && rates[currency] > 0 && (
           <p className="fx-note">
             {tr("Approximate conversion", "อัตราแลกเปลี่ยนโดยประมาณ")} ·{" "}
             {fxDate}
             {!liveMode && ` · ${tr("sample rate", "อัตราตัวอย่าง")}`}
           </p>
         )}
-        <div className="detail-facts">
+        {p.type !== "land" && <div className="detail-facts">
           <div>
             <Bed size={22} />
             <strong>{p.beds}</strong>
@@ -223,8 +222,8 @@ export function PropertyDetail({
             <strong>{area(p.areaM2)}</strong>
             <span>{tr("Living area", "พื้นที่ใช้สอย")}</span>
           </div>
-        </div>
-        <InquiryButton property={p} />
+        </div>}
+        <InquiryStatus key={p.id} property={p} />
         {compact && (
           <Link className="detail-link" href={`/property/${p.slug}/`}>
             {tr("View full property details", "ดูรายละเอียดทั้งหมด")}
@@ -282,8 +281,8 @@ export function PropertyDetail({
                   "แสดงตำแหน่งโดยได้รับอนุญาตจากเจ้าของ",
                 )
               : tr(
-                  `Approximate location · within ${p.location.radiusMeters} m. Contact the team for a viewing.`,
-                  `ตำแหน่งโดยประมาณ ภายใน ${p.location.radiusMeters} เมตร ติดต่อทีมงานเพื่อนัดเข้าชม`,
+                  `Approximate location · within ${p.location.radiusMeters} m.`,
+                  `ตำแหน่งโดยประมาณ ภายใน ${p.location.radiusMeters} เมตร`,
                 )}
           </p>
         </div>
