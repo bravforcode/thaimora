@@ -18,6 +18,8 @@ type Props = {
   name: string;
   /** English name, to tell a photo of this place from a photo of a neighbour. */
   place?: string;
+  /** Where to look for the nearest photo, when the pin is not the best spot. */
+  around?: [number, number];
   /** A photo known to show this place. Without one, the nearest documented photo is used. */
   photo?: Shot;
   facts: ReactNode;
@@ -34,7 +36,7 @@ const EDGE = 12;
 const FOOT = 44; // keeps the pin clear of the map credit
 
 /** Photo card that stands on a map pin. Every map in the app uses this one. */
-export function MapCard({ map, point, lift, locale, name, place, photo, facts, peek = false, focus = false, onClose, children }: Props) {
+export function MapCard({ map, point, lift, locale, name, place, around = point, photo, facts, peek = false, focus = false, onClose, children }: Props) {
   const title = useId();
   const [host] = useState(() => {
     const node = document.createElement("div");
@@ -98,7 +100,7 @@ export function MapCard({ map, point, lift, locale, name, place, photo, facts, p
 
   useEffect(() => { if (focus && !peek) host.focus({ preventScroll: true }); }, [focus, host, lat, lng, peek]);
 
-  const near = photo ? null : nearestPhoto(point, place);
+  const near = photo ? null : nearestPhoto(around, place);
   const shot = photo ?? near!.photo;
   const shows = near && !near.same ? near.photo[locale] : "";
   return createPortal(

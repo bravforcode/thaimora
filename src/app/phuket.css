@@ -729,7 +729,7 @@ input[type="checkbox"], input[type="radio"] { min-height: 0; }
 .sample-photo small { border-radius: 0 8px 0 0; }
 .home-intro > *, .home-map, .panel-card, .content-page > h1, .dash-head { animation: ink-arrive .7s var(--ease) backwards; }
 .home-map { animation-delay: .08s; }
-.zone-count { position: relative; border-color: var(--line-strong); border-radius: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .16); font-family: var(--font-body); transition: border-color .2s, background .2s, color .2s; }
+.zone-count { border-color: var(--line-strong); border-radius: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .16); font-family: var(--font-body); transition: border-color .2s, background .2s, color .2s; }
 .zone-count b { font-size: 14px; font-weight: 500; }
 .zone-count span { color: var(--muted); font-size: 13px; font-weight: 400; }
 .zone-count.is-active { z-index: 3; margin-bottom: 0; justify-content: center; background: var(--ink); border-color: var(--ink); color: #fff; }

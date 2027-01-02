@@ -5,7 +5,7 @@ test.skip(!process.env.PREVIEW_URL, "Requires public guide export");
 test("Find and save a neighbourhood across languages", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/", { waitUntil: "load" });
   const results = page.locator(".results button");
   await expect(results).toHaveCount(6);
   if (process.env.GUIDE_EVIDENCE) await page.screenshot({ path: process.env.GUIDE_EVIDENCE + "/" + testInfo.project.name + "-en.png" });
@@ -25,7 +25,7 @@ test("Find and save a neighbourhood across languages", async ({ page }, testInfo
   await expect(page.locator(".empty")).toBeVisible();
   await page.locator(".empty button").click();
   await expect(results).toHaveCount(6);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "load" });
   await expect(results).toHaveCount(6);
   await page.getByRole("searchbox").fill("zzzz");
   await expect(page.locator(".empty")).toBeVisible();

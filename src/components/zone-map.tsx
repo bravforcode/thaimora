@@ -167,7 +167,7 @@ export function ZoneMap({
           type: "line",
           source: "zones",
           filter: ["==", ["get", "approximate"], false],
-          paint: { "line-color": "#082b46", "line-width": 1.2, "line-opacity": 0.55 },
+          paint: { "line-color": "#111111", "line-width": 1.2, "line-opacity": 0.55 },
         });
         m.addLayer({
           id: "zone-line-approx",
@@ -175,7 +175,7 @@ export function ZoneMap({
           source: "zones",
           filter: ["==", ["get", "approximate"], true],
           paint: {
-            "line-color": "#082b46",
+            "line-color": "#111111",
             "line-width": 1.2,
             "line-opacity": 0.55,
             "line-dasharray": [2, 2],
@@ -298,12 +298,12 @@ export function ZoneMap({
     }
     const pinned = markers.current.slice(1);
     const chosen = zoneById(activeZone);
-    if (chosen) {
+    if (chosen && !selectedId) {
       // The chosen area keeps a named pin of its own. It stays out of the grouping below.
       const el = document.createElement("button"), name = document.createElement("b");
       el.type = "button";
       el.className = "zone-count is-active";
-      el.setAttribute("aria-pressed", String(!selectedId));
+      el.setAttribute("aria-pressed", "true");
       name.textContent = zoneLabel(chosen, locale);
       el.append(name);
       el.onclick = () => { setCard("focus"); latest.current.onZone(chosen.id); };
@@ -356,7 +356,7 @@ export function ZoneMap({
   const hoverZone = !activeZone ? zoneById(peek) : undefined;
   const hoverHome = activeZone && peek !== selectedId ? listings.find(l => l.id === peek) : undefined;
   const hovered = hoverZone
-    ? { point: zoneAnchor(hoverZone.id), lift: 28, name: zoneLabel(hoverZone, locale), place: hoverZone.en, facts: `${counts[hoverZone.id] ?? 0} ${tr("listings", "รายการ")}` }
+    ? { point: zoneAnchor(hoverZone.id), lift: 28, name: zoneLabel(hoverZone, locale), place: hoverZone.en, around: hoverZone.center, facts: `${counts[hoverZone.id] ?? 0} ${tr("listings", "รายการ")}` }
     : hoverHome
       ? { point: [hoverHome.location.lng, hoverHome.location.lat] as [number, number], lift: 22, name: hoverHome.title[locale], facts: priceOf(hoverHome) }
       : null;
@@ -375,7 +375,7 @@ export function ZoneMap({
         </button>
       </MapCard>}
       {ready && map.current && card && zone && !home && <MapCard key={zone.id} map={map.current} point={zoneAnchor(zone.id)} lift={50} locale={locale}
-        name={zoneLabel(zone, locale)} place={zone.en} facts={`${counts[zone.id] ?? 0} ${tr("listings", "รายการ")}`} focus={card === "focus"}
+        name={zoneLabel(zone, locale)} place={zone.en} around={zone.center} facts={`${counts[zone.id] ?? 0} ${tr("listings", "รายการ")}`} focus={card === "focus"}
         onClose={hadFocus => { if (hadFocus) container.current?.querySelector<HTMLElement>(".zone-count.is-active")?.focus({ preventScroll: true }); setCard(""); }}>
         <button type="button" onClick={() => latest.current.onGroup()}>{tr("See homes", "ดูรายการบ้าน")}</button>
         <Link href="/guide/" aria-label={tr("Phuket guide", "คู่มือภูเก็ต")}><Images size={20} /></Link>
