@@ -12,8 +12,8 @@ import { Heart, Images } from "@phosphor-icons/react";
 import { listingPhoto, MapCard } from "./map-card";
 import { LocaleLink as Link, useSettings } from "./context";
 
-// Room for the "All of Phuket" button over the map.
-const TOP = 70;
+// Room for the "All of Phuket" and zoom buttons over the map.
+const TOP = 112;
 
 type Props = {
   listings: HomeListing[];
