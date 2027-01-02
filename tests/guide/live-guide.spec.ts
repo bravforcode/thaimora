@@ -53,6 +53,8 @@ for (const locale of ["en", "th"] as const) {
     await expect(page.locator(".results button")).toHaveCount(6);
 
     await page.locator(".summary button").click();
+    await expect(page.locator(".media > img")).toBeVisible();
+    await page.locator(".summary button").click();
     await expect(page.locator(".pin")).toHaveCount(6, { timeout: 30000 });
     await expect(page.locator(".map-error")).toHaveCount(0);
     await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("OpenStreetMap");

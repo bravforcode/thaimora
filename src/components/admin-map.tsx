@@ -40,7 +40,7 @@ export function AdminMap({
           layers: [{ id: "base", type: "raster", source: "base" }],
         },
       });
-      const pin = new maplibregl.Marker({ draggable: true, color: "#1264E8" })
+      const pin = new maplibregl.Marker({ draggable: true, color: "#111111" })
         .setLngLat([lng, lat])
         .addTo(m);
       pin

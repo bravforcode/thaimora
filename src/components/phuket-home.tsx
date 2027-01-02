@@ -151,6 +151,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
             selectedId={selectedId}
             onZone={pickZone}
             onListing={setSelectedId}
+            priceOf={priceOf}
             onGroup={() => {
               setSelectedId(null);
               requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>(".listing-row, .zone-row")?.focus());

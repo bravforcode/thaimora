@@ -3,9 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, BookmarkSimple, CaretRight, Compass, MagnifyingGlass, MapPin, MapTrifold, Camera, X } from "@phosphor-icons/react";
 import { kinds, places } from "@/lib/phuket-guide";
+import { placePhotos } from "@/lib/place-photos";
 import { legalTitles } from "@/lib/legal-titles";
 
 const IslandMap = dynamic(() => import("./island-map"), { ssr: false });
@@ -19,7 +20,8 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
   const [saved, setSaved] = useState<string[]>([]);
   const [onlySaved, setOnlySaved] = useState(false);
   const [selected, setSelected] = useState("");
-  const [map, setMap] = useState(false);
+  const [map, setMap] = useState(true);
+  const [card, setCard] = useState<"" | "open" | "focus">("open");
   const [storageError, setStorageError] = useState(false);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
     setQuery(url.searchParams.get("q") || "");
     setFilter(Object.keys(kinds).find(k => k === url.searchParams.get("kind")) || "");
     setOnlySaved(url.searchParams.has("saved"));
-    setMap(url.searchParams.has("map"));
+    setMap(!url.searchParams.has("photos"));
     try {
       const ids = JSON.parse(localStorage.getItem(key) || "[]");
       if (Array.isArray(ids)) setSaved(places.map(p => p.id).filter(id => ids.includes(id)));
@@ -40,18 +42,19 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
     }
   }, []);
 
-  const words = query.trim().toLowerCase().split(/\s+/);
-  const results = places.filter(p => {
+  // A stable list keeps the map's pins, and the keyboard focus on them, between renders.
+  const results = useMemo(() => places.filter(p => {
+    const words = query.trim().toLowerCase().split(/\s+/);
     const terms = [...Object.values(p.name), ...Object.values(p.area), p.rentals.en, p.rentals.th, ...Object.values(kinds[p.kind])].join(" ").toLowerCase();
     return (!onlySaved || saved.includes(p.id)) && (!filter || p.kind === filter) && words.every(word => terms.includes(word));
-  });
+  }), [filter, onlySaved, query, saved]);
   const current = results.find(p => p.id === selected) || results[0];
   const params = new URLSearchParams();
   if (current) params.set("place", current.id);
   if (filter) params.set("kind", filter);
   if (query) params.set("q", query);
   if (onlySaved) params.set("saved", "1");
-  if (map) params.set("map", "1");
+  if (!map) params.set("photos", "1");
   const search = params.toString();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -75,8 +78,12 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
   }
   function select(id: string) {
     setSelected(id);
+    setCard("open");
     if (matchMedia("(max-width: 800px)").matches) {
       document.getElementById("detail")?.focus();
+    } else {
+      // The list is longer than the map, so bring the map back when a lower row is chosen.
+      document.querySelector(".media")?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
   }
   return <>
@@ -115,8 +122,8 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
         </div>
         {storageError && <p role="alert">{tr("Browser storage unavailable. Saves last until you leave.", "เบราว์เซอร์ปิดพื้นที่จัดเก็บ บันทึกได้จนกว่าจะออกจากหน้านี้")}</p>}
         <div className="results">
-          {results.map(p => <button key={p.id} onClick={() => select(p.id)} aria-pressed={current.id === p.id}>
-            <Image src={"/images/" + p.id + ".webp"} alt="" width={88} height={64} />
+          {results.map((p, i) => <button key={p.id} style={{ "--i": i } as React.CSSProperties} onClick={() => select(p.id)} aria-pressed={current.id === p.id}>
+            <i><Image src={"/images/" + p.id + ".webp"} alt="" width={104} height={74} /></i>
             <span><strong>{p.name[locale]}</strong>{p.area[locale]}</span>
             {saved.includes(p.id) ? <BookmarkSimple weight="fill" size={19}/> : <CaretRight size={17}/>}
           </button>)}
@@ -124,10 +131,16 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
       </section>
       {current ? <article id="detail" tabIndex={-1}>
         <div className="media">
-          {map ? <IslandMap places={results} active={current.id} locale={locale} onSelect={select}/> :
-            <Image priority fill sizes="(max-width:800px) 100vw, 60vw" src={"/images/" + current.id + ".webp"} alt={current.name[locale]}/>}
+          {map ? <IslandMap places={results} active={current.id} locale={locale} card={card}
+            onSelect={id => { setSelected(id); setCard("focus"); }} onClose={() => setCard("")}>
+            <button type="button" onClick={() => document.getElementById("about")?.focus()}>{tr("Details", "รายละเอียด")}</button>
+            <button type="button" aria-pressed={saved.includes(current.id)} aria-label={saved.includes(current.id) ? tr("Saved", "บันทึกแล้ว") : tr("Save", "บันทึก")} onClick={() => save(current.id)}>
+              <BookmarkSimple size={20} weight={saved.includes(current.id) ? "fill" : "regular"}/>
+            </button>
+          </IslandMap> :
+            <Image key={current.id} priority fill sizes="(max-width:800px) 100vw, 60vw" src={"/images/" + current.id + ".webp"} alt={current.name[locale]}/>}
         </div>
-        <div className="copy">
+        <div className="copy" id="about" tabIndex={-1}>
           <div className="location"><MapPin weight="fill" size={18}/>{current.area[locale]}</div>
           <h2>{current.name[locale]}</h2>
           <div className="actions">
@@ -160,6 +173,13 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
         <button className="primary" onClick={reset}>{tr("Show all places", "ดูสถานที่ทั้งหมด")}</button>
       </section>}
     </main>
+    <details className="photo-credits">
+      <summary>{tr("Map photo credits", "เครดิตภาพบนแผนที่")}</summary>
+      <p>{tr("Map photos were cropped to 640 × 420 and converted to WebP.", "ภาพบนแผนที่ครอปเป็นขนาด 640 × 420 และแปลงเป็น WebP")}</p>
+      <ul>{placePhotos.map(p => <li key={p.file}>
+        <a href={p.page} target="_blank" rel="noreferrer">{p[locale]}</a> · {p.artist} · <a href={p.licenseUrl || p.page} target="_blank" rel="noreferrer">{p.license}</a>
+      </li>)}</ul>
+    </details>
     <footer style={live ? { columnGap: 18 } : undefined}>© PhuketLens · {tr("Area guide", "คู่มือภูเก็ต")} {live && <>
       <Link href={tr("/privacy/", "/th/privacy/")}>{legalTitles.privacy[locale]}</Link>{" "}
       <Link href={tr("/terms/", "/th/terms/")}>{legalTitles.terms[locale]}</Link>{" "}

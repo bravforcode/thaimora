@@ -20,7 +20,8 @@ import {
   validatePolygon,
   parsePolygonText,
 } from "@/lib/property";
-import { useSettings } from "./context";
+import { MapCard } from "./map-card";
+import { LocaleLink as Link, useSettings } from "./context";
 import { useLiveContent } from "@/lib/live-content";
 import type { POI } from "@/lib/pois";
 import { liveMode } from "@/lib/api";
@@ -59,7 +60,8 @@ export function PropertyMap({
     [error, setError] = useState(""),
     [drawing, setDrawing] = useState(false),
     [pointCount, setPointCount] = useState(0),
-    [hasPolygon, setHasPolygon] = useState(false);
+    [hasPolygon, setHasPolygon] = useState(false),
+    [card, setCard] = useState<"" | "open" | "focus">("");
   const [coordinateText, setCoordinateText] = useState(""),
     [drawError, setDrawError] = useState("");
   props.current = { properties, selectedId, onSelect, onMove, onPolygon };
@@ -83,7 +85,7 @@ export function PropertyMap({
             : '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
         },
       },
-      layers: [{ id: "base", type: "raster", source: "base" }],
+      layers: [{ id: "base", type: "raster", source: "base", ...(key ? {} : { paint: { "raster-saturation": -0.55, "raster-contrast": -0.08 } }) }],
     };
     let m: LibreMap;
     try {
@@ -157,7 +159,10 @@ export function PropertyMap({
                   zoom,
                 }),
               );
-          else current.onSelect(v.id);
+          else {
+            setCard("focus");
+            current.onSelect(v.id);
+          }
         };
         markers.current.push(
           new maplibregl.Marker({ element: node })
@@ -188,14 +193,14 @@ export function PropertyMap({
         id: "polygon-fill",
         type: "fill",
         source: "polygon",
-        paint: { "fill-color": "#1264E8", "fill-opacity": 0.13 },
+        paint: { "fill-color": "#111111", "fill-opacity": 0.13 },
         filter: ["==", "$type", "Polygon"],
       });
       m.addLayer({
         id: "polygon-line",
         type: "line",
         source: "polygon",
-        paint: { "line-color": "#1264E8", "line-width": 3 },
+        paint: { "line-color": "#111111", "line-width": 3 },
       });
       m.on("render", drawMarkers);
       setReady(true);
@@ -325,7 +330,7 @@ export function PropertyMap({
         source: "pois",
         type: "circle",
         paint: {
-          "circle-color": "#11866F",
+          "circle-color": "#047857",
           "circle-radius": 7,
           "circle-stroke-width": 3,
           "circle-stroke-color": "#ffffff",
@@ -538,6 +543,13 @@ export function PropertyMap({
       setHasPolygon(true);
     }
   }
+  // The explorer chooses a first result by itself, so a card waits for the visitor's own choice.
+  const previous = useRef(selectedId);
+  useEffect(() => {
+    if (previous.current && previous.current !== selectedId) setCard(now => now || "open");
+    previous.current = selectedId;
+  }, [selectedId]);
+  const chosen = properties.find((p) => p.id === selectedId);
   return (
     <div className="map-wrapper">
       <div
@@ -546,6 +558,24 @@ export function PropertyMap({
         className="map-canvas"
         aria-label={tr("Property map of Phuket", "แผนที่อสังหาริมทรัพย์ภูเก็ต")}
       />
+      {ready && map.current && card && chosen && !drawing && (
+        <MapCard
+          key={chosen.id}
+          map={map.current}
+          point={[chosen.location.lng, chosen.location.lat]}
+          lift={24}
+          locale={locale}
+          name={chosen.title[locale]}
+          facts={<>{!liveMode && <>{tr("Sample listing", "ประกาศตัวอย่าง")} · </>}{chosen.zone}</>}
+          focus={card === "focus"}
+          onClose={(hadFocus) => {
+            if (hadFocus) container.current?.querySelector<HTMLElement>(".map-price.active")?.focus({ preventScroll: true });
+            setCard("");
+          }}
+        >
+          <Link href={`/property/${chosen.slug}/`}>{tr("Full details", "ดูรายละเอียด")}</Link>
+        </MapCard>
+      )}
       <div className="map-tools">
         {drawing ? (
           <>

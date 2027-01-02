@@ -6,8 +6,11 @@ import {
   type MapOptions,
 } from "maplibre-gl";
 import type { HomeListing } from "@/lib/listings";
+import { liveMode } from "@/lib/api";
 import { phuketCenter, zoneAnchor, zoneById, zoneLabel, zones } from "@/lib/zones";
-import { useSettings } from "./context";
+import { Heart, Images } from "@phosphor-icons/react";
+import { MapCard } from "./map-card";
+import { LocaleLink as Link, useSettings } from "./context";
 
 type Props = {
   listings: HomeListing[];
@@ -17,6 +20,7 @@ type Props = {
   onGroup: () => void;
   onZone: (id: string) => void;
   onListing: (id: string) => void;
+  priceOf: (listing: HomeListing) => string;
 };
 
 type Geo = {
@@ -71,8 +75,9 @@ export function ZoneMap({
   onZone,
   onListing,
   onGroup,
+  priceOf,
 }: Props) {
-  const { locale, tr } = useSettings();
+  const { locale, tr, favorites, toggleFavorite } = useSettings();
   const container = useRef<HTMLDivElement>(null),
     map = useRef<LibreMap | null>(null),
     geo = useRef<Geo | null>(null),
@@ -102,7 +107,7 @@ export function ZoneMap({
             : '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
         },
       },
-      layers: [{ id: "base", type: "raster", source: "base" }],
+      layers: [{ id: "base", type: "raster", source: "base", ...(key ? {} : { paint: { "raster-saturation": -0.55, "raster-contrast": -0.08 } }) }],
     };
     let m: LibreMap;
     try {
@@ -148,14 +153,14 @@ export function ZoneMap({
           id: "zone-fill",
           type: "fill",
           source: "zones",
-          paint: { "fill-color": "#1264e8", "fill-opacity": 0.14 },
+          paint: { "fill-color": "#111111", "fill-opacity": 0.06 },
         });
         m.addLayer({
           id: "zone-active",
           type: "fill",
           source: "zones",
           filter: ["==", ["get", "id"], "__none__"],
-          paint: { "fill-color": "#11866f", "fill-opacity": 0.4 },
+          paint: { "fill-color": "#111111", "fill-opacity": 0.16 },
         });
         m.addLayer({
           id: "zone-line",
@@ -221,6 +226,13 @@ export function ZoneMap({
     else if (zone) m.flyTo({ center: zone.center, zoom: 13, duration: 900 });
   }, [ready, activeZone]);
 
+  // One card at a time: the chosen home, or else the chosen area. Choosing again brings it back.
+  const [card, setCard] = useState<"" | "open" | "focus">("open");
+  useEffect(() => { setCard(now => now || "open"); }, [activeZone, selectedId]);
+  const [peek, setPeek] = useState("");
+  const zone = zoneById(activeZone);
+  const home = listings.find(l => l.id === selectedId);
+
   // Count labels for the overview; property pins inside the active zone.
   useEffect(() => {
     const m = map.current;
@@ -232,9 +244,19 @@ export function ZoneMap({
     ]);
     markers.current.forEach((x) => x.remove());
     markers.current = [];
-    const add = (el: HTMLElement, lng: number, lat: number) =>
+    let timer = 0;
+    const hide = () => { window.clearTimeout(timer); setPeek(""); };
+    const hint = (el: HTMLElement, id: string) => {
+      const show = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setPeek(id), 180); };
+      el.dataset.peek = id;
+      el.onpointerenter = event => { if (event.pointerType === "mouse" && !el.classList.contains("group")) show(); };
+      el.onpointerleave = hide;
+      el.onfocus = () => { if (el.matches(":focus-visible") && !el.classList.contains("group")) show(); };
+      el.onblur = hide;
+    };
+    const add = (el: HTMLElement, lng: number, lat: number, anchor: "center" | "bottom" = "center") =>
       markers.current.push(
-        new maplibregl.Marker({ element: el, anchor: "center" })
+        new maplibregl.Marker({ element: el, anchor })
           .setLngLat([lng, lat])
           .addTo(m),
       );
@@ -253,12 +275,14 @@ export function ZoneMap({
         const badge = document.createElement("span");
         badge.textContent = `${n} ${locale === "th" ? "รายการ" : "listings"}`;
         el.append(name, " ", badge);
-        el.onclick = () => latest.current.onZone(z.id);
+        el.onclick = () => { setCard("focus"); latest.current.onZone(z.id); };
+        hint(el, z.id);
         const [anchorLng, anchorLat] = zoneAnchor(z.id);
         add(el, anchorLng, anchorLat);
       }
     } else {
-      for (const l of listings) {
+      // The chosen home comes first, so a group never swallows the pin under its card.
+      for (const l of [...listings].sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId))) {
         const el = document.createElement("button");
         el.type = "button";
         el.className = "zone-pin";
@@ -267,11 +291,25 @@ export function ZoneMap({
         el.setAttribute("aria-pressed", String(l.id === selectedId));
         if (l.id === selectedId) el.classList.add("is-selected");
         el.innerHTML = pinIcon(l.type);
-        el.onclick = () => latest.current.onListing(l.id);
+        el.onclick = () => { setCard("focus"); latest.current.onListing(l.id); };
+        hint(el, l.id);
         add(el, l.location.lng, l.location.lat);
       }
     }
-    const pins = markers.current.slice(1).map(marker => ({
+    const pinned = markers.current.slice(1);
+    const chosen = zoneById(activeZone);
+    if (chosen) {
+      // The chosen area keeps a named pin of its own. It stays out of the grouping below.
+      const el = document.createElement("button"), name = document.createElement("b");
+      el.type = "button";
+      el.className = "zone-count is-active";
+      el.setAttribute("aria-pressed", String(!selectedId));
+      name.textContent = zoneLabel(chosen, locale);
+      el.append(name);
+      el.onclick = () => { setCard("focus"); latest.current.onZone(chosen.id); };
+      add(el, ...zoneAnchor(chosen.id), "bottom");
+    }
+    const pins = pinned.map(marker => ({
       marker,
       el: marker.getElement() as HTMLButtonElement,
       content: marker.getElement().innerHTML,
@@ -309,14 +347,40 @@ export function ZoneMap({
     m.on("moveend", groupPins);
     m.on("resize", groupPins);
     return () => {
+      hide();
       m.off("moveend", groupPins);
       m.off("resize", groupPins);
     };
   }, [ready, activeZone, listings, selectedId, counts, locale]);
 
+  const hoverZone = !activeZone ? zoneById(peek) : undefined;
+  const hoverHome = activeZone && peek !== selectedId ? listings.find(l => l.id === peek) : undefined;
+  const hovered = hoverZone
+    ? { point: zoneAnchor(hoverZone.id), lift: 28, name: zoneLabel(hoverZone, locale), place: hoverZone.en, facts: `${counts[hoverZone.id] ?? 0} ${tr("listings", "รายการ")}` }
+    : hoverHome
+      ? { point: [hoverHome.location.lng, hoverHome.location.lat] as [number, number], lift: 22, name: hoverHome.title[locale], facts: priceOf(hoverHome) }
+      : null;
+
   return (
     <div className="zone-map">
       <div ref={container} className="zone-map-canvas" />
+      {ready && map.current && card && home && <MapCard key={home.id} map={map.current} point={[home.location.lng, home.location.lat]} lift={22} locale={locale}
+        name={home.title[locale]} facts={<>{!liveMode && <>{tr("Sample listing", "ประกาศตัวอย่าง")} · </>}{priceOf(home)}</>} focus={card === "focus"}
+        onClose={hadFocus => { if (hadFocus) container.current?.querySelector<HTMLElement>(".zone-pin.is-selected")?.focus({ preventScroll: true }); setCard(""); }}>
+        {home.published
+          ? <button type="button" onClick={() => latest.current.onGroup()}>{tr("Back to list", "กลับไปรายการ")}</button>
+          : <Link href={`/property/${home.slug}/`}>{tr("Full details", "ดูรายละเอียด")}</Link>}
+        <button type="button" aria-pressed={favorites.includes(home.id)} aria-label={tr("Save this home", "บันทึกบ้านหลังนี้")} onClick={() => toggleFavorite(home.id)}>
+          <Heart size={20} weight={favorites.includes(home.id) ? "fill" : "regular"} />
+        </button>
+      </MapCard>}
+      {ready && map.current && card && zone && !home && <MapCard key={zone.id} map={map.current} point={zoneAnchor(zone.id)} lift={50} locale={locale}
+        name={zoneLabel(zone, locale)} place={zone.en} facts={`${counts[zone.id] ?? 0} ${tr("listings", "รายการ")}`} focus={card === "focus"}
+        onClose={hadFocus => { if (hadFocus) container.current?.querySelector<HTMLElement>(".zone-count.is-active")?.focus({ preventScroll: true }); setCard(""); }}>
+        <button type="button" onClick={() => latest.current.onGroup()}>{tr("See homes", "ดูรายการบ้าน")}</button>
+        <Link href="/guide/" aria-label={tr("Phuket guide", "คู่มือภูเก็ต")}><Images size={20} /></Link>
+      </MapCard>}
+      {ready && map.current && hovered && <MapCard key={"peek-" + peek} map={map.current} {...hovered} locale={locale} peek />}
       {!ready && !error && (
         <p className="zone-map-error" role="status">
           {tr("Loading map… You can choose an area from the list.", "กำลังโหลดแผนที่ เลือกพื้นที่จากรายการได้")}

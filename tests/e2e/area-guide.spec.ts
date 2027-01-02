@@ -35,6 +35,8 @@ test("Find and save a neighbourhood across languages", async ({ page }, testInfo
   await page.evaluate(() => window.scrollTo(0,0));
   if (process.env.GUIDE_EVIDENCE) await page.screenshot({ path: process.env.GUIDE_EVIDENCE + "/" + testInfo.project.name + "-th.png" });
   await page.locator(".summary button").click();
+  await expect(page.locator(".media > img")).toBeVisible();
+  await page.locator(".summary button").click();
   await expect(page.locator(".map")).toBeInViewport();
   await expect(page.locator(".pin")).toHaveCount(6, { timeout: 18000 });
   await page.locator(".pin").first().click();
