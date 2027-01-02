@@ -10,6 +10,7 @@ import { ContentFreshness } from "./content-freshness";
 import { paginate } from "@/lib/pagination";
 import { SourceNotes } from "./source-notes";
 import { liveMode } from "@/lib/api";
+import { placePhotos } from "@/lib/place-photos";
 type Kind = "privacy" | "terms" | "guide" | "credits";
 export function ContentPage({
   kind,
@@ -29,7 +30,7 @@ export function ContentPage({
   if (approvedCopy && (kind === "terms" || kind === "privacy"))
     return (
       <main id="main" className="content-page">
-        <span className="eyebrow">THAIMORA / {kind.toUpperCase()}</span>
+        <span className="eyebrow">PHUKETLENS / {kind.toUpperCase()}</span>
         <h1>
           {kind === "privacy"
             ? tr("Privacy notice", "ประกาศความเป็นส่วนตัว")
@@ -42,7 +43,7 @@ export function ContentPage({
     );
   return (
     <main id="main" className="content-page">
-      <span className="eyebrow">THAIMORA / {kind.toUpperCase()}</span>
+      <span className="eyebrow">PHUKETLENS / {kind.toUpperCase()}</span>
       <h1>
         {kind === "privacy"
           ? tr("Your privacy matters.", "ความเป็นส่วนตัวของคุณสำคัญ")
@@ -187,6 +188,17 @@ export function ContentPage({
               </a>
               . {tr("Resized for web display.", "ปรับขนาดเพื่อแสดงบนเว็บไซต์")}
             </li>
+          </ul>
+          <h2>{tr("Map cards", "การ์ดบนแผนที่")}</h2>
+          <p>{tr("These photos were cropped to 640 × 420 and converted to WebP.", "ภาพเหล่านี้ครอปเป็นขนาด 640 × 420 และแปลงเป็น WebP")}</p>
+          <ul className="credit-list">
+            {placePhotos.map((photo) => (
+              <li key={photo.file}>
+                <strong>{photo[locale]}</strong> — {photo.artist}.{" "}
+                <a href={photo.page}>Wikimedia Commons</a> ·{" "}
+                <a href={photo.licenseUrl || photo.page}>{photo.license}</a>
+              </li>
+            ))}
           </ul>
         </>
       ) : (

@@ -1,12 +1,6 @@
 import type { Metadata } from "next";
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
-import "@fontsource/noto-sans-thai/400.css";
-import "@fontsource/noto-sans-thai/500.css";
-import "@fontsource/noto-sans-thai/600.css";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./ink.css";
 import "./globals.css";
 import "./broker.css";
 import "./phuket.css";
