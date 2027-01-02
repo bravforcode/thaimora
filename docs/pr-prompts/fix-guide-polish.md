@@ -12,7 +12,7 @@
 
 - Repo: `bravforcode/thaimora`
 - Branch: `fix/guide-polish` เข้า `claude/production-readiness-audit-46d359`
-- PR: @@PR@@
+- PR: #5 https://github.com/bravforcode/thaimora/pull/5
 
 ```
 git fetch origin
