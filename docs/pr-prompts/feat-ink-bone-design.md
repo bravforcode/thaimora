@@ -12,7 +12,7 @@
 
 - Repo: `bravforcode/thaimora`
 - Branch: `feat/ink-bone-design` ต่อจาก `fix/guide-polish` ซึ่งเป็น PR ก่อนหน้าที่ยังเปิดอยู่
-- PR: ดูจาก branch
+- PR: #6 https://github.com/bravforcode/thaimora/pull/6
 
 ```
 git fetch origin
