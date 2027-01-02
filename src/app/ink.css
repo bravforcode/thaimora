@@ -26,7 +26,6 @@ input { caret-color:var(--ink); }
 @view-transition { navigation:auto; }
 @keyframes ink-arrive { from { opacity:0; filter:blur(10px); transform:translateY(14px); } }
 @keyframes ink-row { from { opacity:0; transform:translateY(8px); } }
-@keyframes ink-rise { from { opacity:.25; transform:translateY(18px); } }
 @keyframes ink-pop { from { opacity:0; transform:translateY(-4px); } }
 @keyframes ink-confirm { from { transform:scale(.7); } 60% { transform:scale(1.14); } }
 @keyframes ink-card { from { opacity:0; transform:translateY(10px) scale(.94); } }
@@ -64,7 +63,7 @@ input { caret-color:var(--ink); }
 .map-card-actions > :first-child { flex:1; border-color:var(--ink); background:var(--ink); color:#fff; }
 .map-card-actions > :first-child:hover { background:var(--ink-hover); color:#fff; }
 .map-card-actions [aria-pressed=true] svg { animation:ink-confirm .26s var(--ease); }
-@media(max-width:420px) { .map-card-anchor:not(.is-peek) { width:244px; } .map-card-photo { height:138px; } }
+@media(max-width:420px) { .map-card-anchor:not(.is-peek) { width:244px; } .map-card-photo { height:104px; } }
 
 @media(prefers-reduced-motion:reduce) {
   *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }

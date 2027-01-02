@@ -23,20 +23,22 @@ type Props = {
   card: "" | "open" | "focus";
   onSelect: (id: string) => void;
   onClose: () => void;
+  onFocused: () => void;
   /** Actions inside the card of the chosen place. */
   children: ReactNode;
 };
 
-export default function IslandMap({ places, active, locale, card, onSelect, onClose, children }: Props) {
+export default function IslandMap({ places, active, locale, card, onSelect, onClose, onFocused, children }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const pins = useRef(new Map<string, HTMLButtonElement>());
-  const select = useRef(onSelect);
+  const select = useRef(onSelect), close = useRef(onClose);
+  const returning = useRef(false);
   const spotPins = useRef(new Map<string, HTMLButtonElement>());
   const [map, setMap] = useState<maplibregl.Map>();
   const [failed, setFailed] = useState(false);
   const [peek, setPeek] = useState("");
   const [spot, setSpot] = useState("");
-  useEffect(() => { select.current = onSelect; });
+  useEffect(() => { select.current = onSelect; close.current = onClose; });
   useEffect(() => {
     if (!container.current) return;
     maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
@@ -45,7 +47,8 @@ export default function IslandMap({ places, active, locale, card, onSelect, onCl
       const instance = new maplibregl.Map({
         container: container.current,
         bounds: [[98.25, 7.75], [98.41, 8.06]],
-        fitBoundsOptions: { padding: 36 },
+        // The foot is deeper, so that the map credit does not cover the southern pins.
+        fitBoundsOptions: { padding: { top: 36, right: 36, bottom: 64, left: 36 } },
         // The map is tall, so one finger and the wheel keep scrolling the page.
         cooperativeGestures: true,
         ...(thai ? { locale: {
@@ -95,7 +98,7 @@ export default function IslandMap({ places, active, locale, card, onSelect, onCl
       button.onclick = () => { hide(); setSpot(""); select.current(p.id); };
       button.onpointerenter = event => { if (event.pointerType === "mouse") show(p.id, 180); };
       button.onpointerleave = hide;
-      button.onfocus = () => { if (button.matches(":focus-visible")) show(p.id, 180); };
+      button.onfocus = () => { if (!returning.current && button.matches(":focus-visible")) show(p.id, 180); };
       button.onblur = hide;
       made.set(p.id, button);
       return new maplibregl.Marker({ element: button, anchor: "bottom" }).setLngLat(p.point).addTo(map);
@@ -114,7 +117,7 @@ export default function IslandMap({ places, active, locale, card, onSelect, onCl
       button.setAttribute("aria-label", s[locale]);
       button.title = s[locale];
       button.innerHTML = CAMERA;
-      button.onclick = () => setSpot(s.file);
+      button.onclick = () => { setSpot(s.file); close.current(); };
       made.set(s.file, button);
       return new maplibregl.Marker({ element: button }).setLngLat([s.lng, s.lat]).addTo(map);
     });
@@ -129,9 +132,15 @@ export default function IslandMap({ places, active, locale, card, onSelect, onCl
   useEffect(() => {
     pins.current.forEach((button, id) => button.setAttribute("aria-pressed", String(id === active)));
     const point = places.find(p => p.id === active)?.point;
-    if (map && point && !card && !map.getBounds().contains(point)) map.jumpTo({ center: point });
-  }, [active, card, failed, locale, map, places]);
+    if (map && point && !card && !spot && !map.getBounds().contains(point)) map.jumpTo({ center: point });
+  }, [active, card, failed, locale, map, places, spot]);
 
+  // The card hands the focus back to its pin. That must not open the hover card of the same pin.
+  const giveBack = (pin?: HTMLElement) => {
+    returning.current = true;
+    pin?.focus({ preventScroll: true });
+    returning.current = false;
+  };
   const shown = spots.find(s => s.file === spot);
   const near = shown && guide.reduce((best, p) =>
     kmBetween(p.point, [shown.lng, shown.lat]) < kmBetween(best.point, [shown.lng, shown.lat]) ? p : best);
@@ -150,14 +159,14 @@ export default function IslandMap({ places, active, locale, card, onSelect, onCl
 
   return <>
     <div className="map" ref={container}/>
-    {map && !failed && current && <MapCard key={current.id} {...common(current)} focus={card === "focus"}
-      onClose={hadFocus => { if (hadFocus) pins.current.get(current.id)?.focus({ preventScroll: true }); onClose(); }}>{children}</MapCard>}
+    {map && !failed && current && <MapCard key={current.id} {...common(current)} focus={card === "focus"} onFocused={onFocused}
+      onClose={hadFocus => { if (hadFocus) giveBack(pins.current.get(current.id)); onClose(); }}>{children}</MapCard>}
     {map && !failed && shown && near && <MapCard key={shown.file} map={map} point={[shown.lng, shown.lat]} lift={17} locale={locale} name={shown[locale]} photo={shown} focus
       facts={locale === "en" ? `About ${away} km from ${near.name.en} in a straight line` : `ห่างจาก${near.name.th}ราว ${away} กม. ในแนวตรง`}
-      onClose={hadFocus => { if (hadFocus) spotPins.current.get(shown.file)?.focus({ preventScroll: true }); setSpot(""); onClose(); }}>
+      onClose={hadFocus => { if (hadFocus) giveBack(spotPins.current.get(shown.file)); setSpot(""); }}>
       <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shown.en + ", Phuket, Thailand")}`} target="_blank" rel="noreferrer">Google Maps</a>
     </MapCard>}
-    {map && !failed && hovered && <MapCard key={"peek-" + hovered.id} {...common(hovered)} peek/>}
+    {map && !failed && hovered && <MapCard key={"peek-" + hovered.id} {...common(hovered)} peek onClose={() => setPeek("")}/>}
     {failed && <div role="alert" className="map-error">{locale === "en" ? "Map unavailable. Use the place list or open Google Maps below." : "โหลดแผนที่ไม่ได้ เลือกสถานที่จากรายการหรือเปิด Google Maps ด้านล่าง"}</div>}
   </>;
 }

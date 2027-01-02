@@ -171,9 +171,6 @@ article { animation-delay:.12s; }
   .back { display:flex; }
   .pin span { display:none; }
   footer { padding:14px 0 24px; }
-  @supports(animation-timeline:view()) {
-    .copy aside, .copy .credits { animation:ink-rise linear both; animation-timeline:view(); animation-range:entry 0% entry 60%; }
-  }
 }
 @media(max-width:360px) {
   .bar { gap:4px; }

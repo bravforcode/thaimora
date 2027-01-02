@@ -30,7 +30,7 @@ export function ContentPage({
   if (approvedCopy && (kind === "terms" || kind === "privacy"))
     return (
       <main id="main" className="content-page">
-        <span className="eyebrow">THAIMORA / {kind.toUpperCase()}</span>
+        <span className="eyebrow">PHUKETLENS / {kind.toUpperCase()}</span>
         <h1>
           {kind === "privacy"
             ? tr("Privacy notice", "ประกาศความเป็นส่วนตัว")
@@ -43,7 +43,7 @@ export function ContentPage({
     );
   return (
     <main id="main" className="content-page">
-      <span className="eyebrow">THAIMORA / {kind.toUpperCase()}</span>
+      <span className="eyebrow">PHUKETLENS / {kind.toUpperCase()}</span>
       <h1>
         {kind === "privacy"
           ? tr("Your privacy matters.", "ความเป็นส่วนตัวของคุณสำคัญ")

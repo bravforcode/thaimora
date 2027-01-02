@@ -9,8 +9,11 @@ import type { HomeListing } from "@/lib/listings";
 import { liveMode } from "@/lib/api";
 import { phuketCenter, zoneAnchor, zoneById, zoneLabel, zones } from "@/lib/zones";
 import { Heart, Images } from "@phosphor-icons/react";
-import { MapCard } from "./map-card";
+import { listingPhoto, MapCard } from "./map-card";
 import { LocaleLink as Link, useSettings } from "./context";
+
+// Room for the "All of Phuket" button over the map.
+const TOP = 70;
 
 type Props = {
   listings: HomeListing[];
@@ -82,10 +85,10 @@ export function ZoneMap({
     map = useRef<LibreMap | null>(null),
     geo = useRef<Geo | null>(null),
     markers = useRef<maplibregl.Marker[]>([]),
-    latest = useRef({ onZone, onListing, onGroup });
+    latest = useRef({ activeZone, onZone, onListing, onGroup });
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
-  latest.current = { onZone, onListing, onGroup };
+  latest.current = { activeZone, onZone, onListing, onGroup };
 
   useEffect(() => {
     if (!container.current || map.current) return;
@@ -185,8 +188,10 @@ export function ZoneMap({
           m.on("mouseenter", layer, () => (m.getCanvas().style.cursor = "pointer"));
           m.on("mouseleave", layer, () => (m.getCanvas().style.cursor = ""));
           m.on("click", layer, (e) => {
+            // Pins and cards stand on the map, so their clicks reach the area beneath them too.
+            if ((e.originalEvent.target as Element).closest(".maplibregl-marker")) return;
             const id = e.features?.[0]?.properties?.id;
-            if (typeof id === "string") latest.current.onZone(id);
+            if (typeof id === "string" && id !== latest.current.activeZone) latest.current.onZone(id);
           });
         }
         window.clearTimeout(timeout);
@@ -358,14 +363,15 @@ export function ZoneMap({
   const hovered = hoverZone
     ? { point: zoneAnchor(hoverZone.id), lift: 28, name: zoneLabel(hoverZone, locale), place: hoverZone.en, around: hoverZone.center, facts: `${counts[hoverZone.id] ?? 0} ${tr("listings", "รายการ")}` }
     : hoverHome
-      ? { point: [hoverHome.location.lng, hoverHome.location.lat] as [number, number], lift: 22, name: hoverHome.title[locale], facts: priceOf(hoverHome) }
+      ? { point: [hoverHome.location.lng, hoverHome.location.lat] as [number, number], lift: 22, name: hoverHome.title[locale], photo: listingPhoto(hoverHome), facts: priceOf(hoverHome) }
       : null;
 
   return (
     <div className="zone-map">
       <div ref={container} className="zone-map-canvas" />
       {ready && map.current && card && home && <MapCard key={home.id} map={map.current} point={[home.location.lng, home.location.lat]} lift={22} locale={locale}
-        name={home.title[locale]} facts={<>{!liveMode && <>{tr("Sample listing", "ประกาศตัวอย่าง")} · </>}{priceOf(home)}</>} focus={card === "focus"}
+        name={home.title[locale]} photo={listingPhoto(home)} top={TOP}
+        facts={<>{!liveMode && <>{tr("Sample listing", "ประกาศตัวอย่าง")} · </>}{priceOf(home)}</>} focus={card === "focus"} onFocused={() => setCard("open")}
         onClose={hadFocus => { if (hadFocus) container.current?.querySelector<HTMLElement>(".zone-pin.is-selected")?.focus({ preventScroll: true }); setCard(""); }}>
         {home.published
           ? <button type="button" onClick={() => latest.current.onGroup()}>{tr("Back to list", "กลับไปรายการ")}</button>
@@ -375,12 +381,12 @@ export function ZoneMap({
         </button>
       </MapCard>}
       {ready && map.current && card && zone && !home && <MapCard key={zone.id} map={map.current} point={zoneAnchor(zone.id)} lift={50} locale={locale}
-        name={zoneLabel(zone, locale)} place={zone.en} around={zone.center} facts={`${counts[zone.id] ?? 0} ${tr("listings", "รายการ")}`} focus={card === "focus"}
+        name={zoneLabel(zone, locale)} place={zone.en} around={zone.center} top={TOP} facts={`${counts[zone.id] ?? 0} ${tr("listings", "รายการ")}`} focus={card === "focus"} onFocused={() => setCard("open")}
         onClose={hadFocus => { if (hadFocus) container.current?.querySelector<HTMLElement>(".zone-count.is-active")?.focus({ preventScroll: true }); setCard(""); }}>
         <button type="button" onClick={() => latest.current.onGroup()}>{tr("See homes", "ดูรายการบ้าน")}</button>
         <Link href="/guide/" aria-label={tr("Phuket guide", "คู่มือภูเก็ต")}><Images size={20} /></Link>
       </MapCard>}
-      {ready && map.current && hovered && <MapCard key={"peek-" + peek} map={map.current} {...hovered} locale={locale} peek />}
+      {ready && map.current && hovered && <MapCard key={"peek-" + peek} map={map.current} {...hovered} locale={locale} peek onClose={() => setPeek("")} />}
       {!ready && !error && (
         <p className="zone-map-error" role="status">
           {tr("Loading map… You can choose an area from the list.", "กำลังโหลดแผนที่ เลือกพื้นที่จากรายการได้")}

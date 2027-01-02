@@ -76,6 +76,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
   const [restored, setRestored] = useState(false);
   const lastSelection = useRef<string | null>(null);
   const panel = useRef<HTMLElement>(null);
+  const fromPin = useRef(false);
   useEffect(() => {
     function restore() {
       const q = new URLSearchParams(location.search);
@@ -103,9 +104,12 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
   useEffect(() => {
     const previous = lastSelection.current;
     lastSelection.current = selected?.id ?? null;
-    if (selected) {
+    // A home opened from its pin keeps the focus in the card on the map.
+    const inCard = fromPin.current;
+    fromPin.current = false;
+    if (selected && !inCard) {
       panel.current?.querySelector<HTMLButtonElement>(".detail-top button")?.focus();
-    } else if (previous) {
+    } else if (!selected && previous) {
       document.getElementById("row-" + previous)?.focus();
     }
   }, [selected]);
@@ -150,7 +154,7 @@ export function PhuketHome({ listings: catalog }: { listings: HomeListing[] }) {
             activeZone={activeZone}
             selectedId={selectedId}
             onZone={pickZone}
-            onListing={setSelectedId}
+            onListing={id => { fromPin.current = id !== selectedId; setSelectedId(id); }}
             priceOf={priceOf}
             onGroup={() => {
               setSelectedId(null);

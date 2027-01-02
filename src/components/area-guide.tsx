@@ -132,7 +132,7 @@ export function AreaGuide({ locale }: { locale: "en" | "th" }) {
       {current ? <article id="detail" tabIndex={-1}>
         <div className="media">
           {map ? <IslandMap places={results} active={current.id} locale={locale} card={card}
-            onSelect={id => { setSelected(id); setCard("focus"); }} onClose={() => setCard("")}>
+            onSelect={id => { setSelected(id); setCard("focus"); }} onClose={() => setCard("")} onFocused={() => setCard("open")}>
             <button type="button" onClick={() => document.getElementById("about")?.focus()}>{tr("Details", "รายละเอียด")}</button>
             <button type="button" aria-pressed={saved.includes(current.id)} aria-label={saved.includes(current.id) ? tr("Saved", "บันทึกแล้ว") : tr("Save", "บันทึก")} onClick={() => save(current.id)}>
               <BookmarkSimple size={20} weight={saved.includes(current.id) ? "fill" : "regular"}/>

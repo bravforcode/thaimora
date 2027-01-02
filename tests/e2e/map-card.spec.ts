@@ -36,6 +36,32 @@ test.describe("area guide", () => {
     await card.getByRole("button", { name: "Close" }).click();
     await expect(card).toHaveCount(0);
     await expect(page.locator(".pin[aria-pressed=true]")).toBeFocused();
+    await page.waitForTimeout(400);
+    await expect(page.locator(".map-card-anchor")).toHaveCount(0);
+  });
+
+  test("typing in search keeps the focus after a pin was opened", async ({ page }) => {
+    await page.goto("/?place=kata&map=1");
+    await expect(page.locator(".map-card-anchor[role=dialog]")).toBeVisible({ timeout: 18000 });
+    await page.keyboard.press("Escape");
+    await page.locator(".pin[aria-label='Patong Beach']").click();
+    await expect(page.locator(".map-card-anchor[role=dialog]")).toBeFocused();
+    const search = page.getByRole("searchbox");
+    await search.click();
+    await page.keyboard.type("phromthep");
+    await expect(page.locator(".map-card-anchor[role=dialog]")).toContainText("Phromthep Cape");
+    await expect(search).toHaveValue("phromthep");
+    await expect(search).toBeFocused();
+  });
+
+  test("choosing the same place again closes a photo spot", async ({ page }) => {
+    await page.goto("/?place=kata&map=1");
+    const card = page.locator(".map-card-anchor[role=dialog]");
+    await expect(card).toContainText("Kata");
+    await page.locator(".spot").first().evaluate(pin => (pin as HTMLElement).click());
+    await expect(card).not.toContainText("Kata");
+    await page.locator(".results button[aria-pressed=true]").click();
+    await expect(card).toContainText("Kata");
   });
 });
 
@@ -52,5 +78,25 @@ test.describe("zone map", () => {
     await page.locator(".listing-row").first().click();
     card = await cardAbove(page, ".zone-map", ".zone-pin.is-selected");
     await expect(card).toContainText("Nearby:");
+  });
+
+  test("buttons inside a card never choose the area beneath it", async ({ page }) => {
+    await page.goto("/?zone=kata");
+    await page.getByRole("button", { name: "Reject optional", exact: true }).click();
+    await cardAbove(page, ".zone-map", ".zone-count.is-active");
+    await page.keyboard.press("Escape");
+    await page.locator(".zone-pin:not([hidden]):not(.group)").first().click();
+    const card = await cardAbove(page, ".zone-map", ".zone-pin.is-selected");
+    await expect(card).toBeFocused();
+    const address = page.url();
+    expect(address).toContain("id=");
+    await card.getByRole("button", { name: "Save this home" }).click();
+    await expect(card.getByRole("button", { name: "Save this home" })).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(300);
+    expect(page.url()).toBe(address);
+    await card.getByRole("button", { name: "Close" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.locator(".listing-detail")).toBeVisible();
+    expect(page.url()).toBe(address);
   });
 });

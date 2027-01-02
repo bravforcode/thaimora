@@ -20,7 +20,7 @@ import {
   validatePolygon,
   parsePolygonText,
 } from "@/lib/property";
-import { MapCard } from "./map-card";
+import { listingPhoto, MapCard } from "./map-card";
 import { LocaleLink as Link, useSettings } from "./context";
 import { useLiveContent } from "@/lib/live-content";
 import type { POI } from "@/lib/pois";
@@ -36,6 +36,8 @@ type Props = {
   areaPoints?: Point[];
 };
 const EMPTY_POIS: POI[] = [];
+// Phones open the details in a sheet over the map, so a card would be hidden behind it.
+const sheetOpens = () => window.matchMedia("(max-width: 767px)").matches;
 export function PropertyMap({
   properties,
   selectedId,
@@ -160,7 +162,7 @@ export function PropertyMap({
                 }),
               );
           else {
-            setCard("focus");
+            setCard(sheetOpens() ? "" : "focus");
             current.onSelect(v.id);
           }
         };
@@ -546,7 +548,7 @@ export function PropertyMap({
   // The explorer chooses a first result by itself, so a card waits for the visitor's own choice.
   const previous = useRef(selectedId);
   useEffect(() => {
-    if (previous.current && previous.current !== selectedId) setCard(now => now || "open");
+    if (previous.current && previous.current !== selectedId) setCard(now => sheetOpens() ? "" : now || "open");
     previous.current = selectedId;
   }, [selectedId]);
   const chosen = properties.find((p) => p.id === selectedId);
@@ -567,7 +569,10 @@ export function PropertyMap({
           locale={locale}
           name={chosen.title[locale]}
           facts={<>{!liveMode && <>{tr("Sample listing", "ประกาศตัวอย่าง")} · </>}{chosen.zone}</>}
+          photo={listingPhoto(chosen)}
+          top={78}
           focus={card === "focus"}
+          onFocused={() => setCard("open")}
           onClose={(hadFocus) => {
             if (hadFocus) container.current?.querySelector<HTMLElement>(".map-price.active")?.focus({ preventScroll: true });
             setCard("");

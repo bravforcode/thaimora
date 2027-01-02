@@ -1396,7 +1396,19 @@ small {
   font-size: 12px;
 }
 .compare-bar > .icon-button:hover {
-  background: #294960;
+  background: #333;
+}
+.compare-bar .button {
+  background: #fff;
+  border-color: #fff;
+  color: #111;
+}
+.compare-bar .button:hover {
+  background: #e9e9e6;
+  color: #111;
+}
+.compare-bar :focus-visible {
+  outline-color: #fff !important;
 }
 .compare-dialog {
   max-width: 900px;
@@ -1618,7 +1630,7 @@ dialog::backdrop {
   border-top: 1px solid var(--line);
 }
 .guide-icon {
-  color: var(--green);
+  color: var(--ink);
   margin-bottom: 20px;
 }
 .guide-places h2 {

@@ -4,9 +4,15 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import * as maplibregl from "maplibre-gl";
 import { X } from "@phosphor-icons/react";
+import { liveMode } from "@/lib/api";
 import { nearestPhoto, type PlacePhoto } from "@/lib/place-photos";
+import type { PublicProperty } from "@/lib/property";
 
-type Shot = Pick<PlacePhoto, "file" | "artist" | "license" | "licenseUrl" | "page">;
+type Shot = Pick<PlacePhoto, "file"> & Partial<Pick<PlacePhoto, "artist" | "license" | "licenseUrl" | "page">>;
+
+/** A live listing shows its own first photo. Sample listings keep the photo of the area. */
+export const listingPhoto = ({ images: [first] }: PublicProperty): Shot | undefined =>
+  liveMode && first ? { file: first.url, artist: first.credit } : undefined;
 
 type Props = {
   map: maplibregl.Map;
@@ -27,16 +33,20 @@ type Props = {
   peek?: boolean;
   /** Opened from the pin itself, so the keyboard continues inside the card. */
   focus?: boolean;
+  /** Called once the card has taken the focus, so that a later card does not take it again. */
+  onFocused?: () => void;
+  /** Space at the top of the map that belongs to its own controls. */
+  top?: number;
   onClose?: (hadFocus: boolean) => void;
   children?: ReactNode;
 };
 
 const GAP = 11; // room for the pointer between card and pin
 const EDGE = 12;
-const FOOT = 44; // keeps the pin clear of the map credit
+const FOOT = 64; // keeps the pin clear of the map credit
 
 /** Photo card that stands on a map pin. Every map in the app uses this one. */
-export function MapCard({ map, point, lift, locale, name, place, around = point, photo, facts, peek = false, focus = false, onClose, children }: Props) {
+export function MapCard({ map, point, lift, locale, name, place, around = point, photo, facts, peek = false, focus = false, onFocused, top: inset = EDGE, onClose, children }: Props) {
   const title = useId();
   const [host] = useState(() => {
     const node = document.createElement("div");
@@ -46,11 +56,14 @@ export function MapCard({ map, point, lift, locale, name, place, around = point,
       node.setAttribute("role", "dialog");
       node.setAttribute("aria-labelledby", title);
       node.tabIndex = -1;
+      // The map must not zoom, move or choose an area from a press on the card. Closing empties the card
+      // before the click would reach the map, so the map could not tell where that click came from.
+      for (const type of ["click", "dblclick", "mousedown", "touchstart"]) node.addEventListener(type, event => event.stopPropagation(), { passive: true });
     }
     return node;
   });
-  const close = useRef(onClose);
-  useEffect(() => { close.current = onClose; });
+  const close = useRef(onClose), focused = useRef(onFocused);
+  useEffect(() => { close.current = onClose; focused.current = onFocused; });
   const [lng, lat] = point;
 
   useEffect(() => {
@@ -58,6 +71,10 @@ export function MapCard({ map, point, lift, locale, name, place, around = point,
     // MapLibre names markers "Map marker"; the card is named by its own heading.
     host.removeAttribute("aria-label");
     const box = map.getContainer();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) close.current?.(host.contains(document.activeElement));
+    };
+    document.addEventListener("keydown", onKey);
 
     if (peek) {
       const at = map.project([lng, lat]), w = host.offsetWidth, h = host.offsetHeight;
@@ -66,7 +83,7 @@ export function MapCard({ map, point, lift, locale, name, place, around = point,
       host.style.setProperty("--tip", -shift + "px");
       host.classList.toggle("is-below", below);
       marker.setOffset([shift, below ? h + GAP : -lift - GAP]);
-      return () => { marker.remove(); };
+      return () => { document.removeEventListener("keydown", onKey); marker.remove(); };
     }
 
     // Bring the whole card into view, after any flight the map is already on.
@@ -75,17 +92,13 @@ export function MapCard({ map, point, lift, locale, name, place, around = point,
       const top = at.y - lift - GAP - h, left = at.x - w / 2;
       const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
       const x = left - within(left, EDGE, box.clientWidth - EDGE - w);
-      const y = top - within(top, EDGE, box.clientHeight - FOOT - lift - GAP - h);
+      const y = top - within(top, inset, box.clientHeight - FOOT - lift - GAP - h);
       if (Math.abs(x) > 1 || Math.abs(y) > 1) map.panBy([x, y], { duration: 450 });
     };
     const frame = requestAnimationFrame(() => { if (map.isMoving()) map.once("moveend", fit); else fit(); });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) close.current?.(host.contains(document.activeElement));
-    };
     const onMap = (event: maplibregl.MapMouseEvent) => {
       if (!(event.originalEvent.target as Element).closest(".maplibregl-marker")) close.current?.(false);
     };
-    document.addEventListener("keydown", onKey);
     map.on("click", onMap);
     map.on("resize", fit);
     return () => {
@@ -96,9 +109,13 @@ export function MapCard({ map, point, lift, locale, name, place, around = point,
       map.off("resize", fit);
       marker.remove();
     };
-  }, [host, lat, lift, lng, map, peek]);
+  }, [host, inset, lat, lift, lng, map, peek]);
 
-  useEffect(() => { if (focus && !peek) host.focus({ preventScroll: true }); }, [focus, host, lat, lng, peek]);
+  useEffect(() => {
+    if (!focus || peek) return;
+    host.focus({ preventScroll: true });
+    focused.current?.();
+  }, [focus, host, peek]);
 
   const near = photo ? null : nearestPhoto(around, place);
   const shot = photo ?? near!.photo;
@@ -115,9 +132,9 @@ export function MapCard({ map, point, lift, locale, name, place, around = point,
         <p>{facts}</p>
         {!peek && children && <div className="map-card-actions">{children}</div>}
         {shows && <small>{locale === "th" ? "ภาพบริเวณใกล้เคียง: " : "Nearby: "}{shows}</small>}
-        {!peek && <small>
-          <a href={shot.page} target="_blank" rel="noreferrer">{locale === "th" ? "ภาพ: " : "Photo: "}{shot.artist}</a>{" · "}
-          <a href={shot.licenseUrl || shot.page} target="_blank" rel="noreferrer">{shot.license}</a>
+        {!peek && shot.artist && <small>
+          {shot.page ? <><a href={shot.page} target="_blank" rel="noreferrer">{locale === "th" ? "ภาพ: " : "Photo: "}{shot.artist}</a>{" · "}
+            <a href={shot.licenseUrl || shot.page} target="_blank" rel="noreferrer">{shot.license}</a></> : shot.artist}
         </small>}
       </div>
     </div>, host);
